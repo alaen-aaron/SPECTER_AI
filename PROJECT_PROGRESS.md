@@ -1,11 +1,15 @@
 # SPECTER_AI — Project Progress
 
-## Current Status: M7.1 COMPLETE
+## Current Status: M7.5 Phase 5 backend notifications implemented — SRS v1.1 still has open requirements
 
-**Last Updated:** 2026-08-20
-**Test Suite:** 621 passed, 0 failed, 0 skipped · API smoke 60/60 · E2E `test_e2e_api.py` 75/75
+**Last Updated:** 2026-12-03
+**Current verification:** 1,046 backend tests passed, 2 known async cleanup warnings; Docker doctor PASS (2026-12-03)
 **Architecture:** Clean Architecture (domain → application → infrastructure → API)
-**Live target:** OWASP Juice Shop @ `172.18.0.10` (`infra_default` network)
+**SRS status:** Incomplete; see [`SRS_TRACEABILITY.md`](SRS_TRACEABILITY.md) for the current requirement audit.
+
+> Historical note: milestone details and validation snapshots below were written at different dates. In particular, the M7.1 executor section and the known-issues list describe the earlier `nsenter` implementation; the current executor uses a temporary NET_ADMIN-only helper sharing the plugin network namespace. Use the latest verification package and Git history for current executor behavior.
+
+> Frontend status: the React app is currently a shell with a health page; it does not yet provide the SRS dashboards, graph, or notification interface. The M7.5 Phase 5 notification work is backend API and event delivery only.
 
 ---
 

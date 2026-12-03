@@ -108,10 +108,10 @@ def test_plugin_cannot_reach_disallowed_addresses() -> None:
         targets=["198.18.0.1"],
         timeout_seconds=15,
     )
-    if body["status"] == "error":
-        assert "network policy" in (body.get("error") or "").lower(), body.get("error")
-    else:
-        assert body["exit_code"] != 0, "connect to a non-target address must not succeed"
+    assert body["status"] == "completed", body.get("error")
+    assert body["network_policy"]["policy"] == "target-only"
+    assert body["network_policy"]["rules_applied"] >= 6
+    assert body["exit_code"] != 0, "connect to a non-target address must not succeed"
 
 
 @requires_executor
@@ -132,10 +132,10 @@ def test_dns_via_embedded_resolver_is_allowed() -> None:
         targets=["198.18.0.1"],
         timeout_seconds=15,
     )
-    if body["status"] == "error":
-        assert "network policy" in (body.get("error") or "").lower(), body.get("error")
-    else:
-        assert body["exit_code"] == 0, body.get("stderr")
+    assert body["status"] == "completed", body.get("error")
+    assert body["network_policy"]["policy"] == "target-only"
+    assert body["network_policy"]["rules_applied"] >= 6
+    assert body["exit_code"] == 0, body.get("stderr")
 
 
 @requires_executor

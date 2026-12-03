@@ -52,6 +52,7 @@ from app.application.graph_projector import GraphProjector
 from app.application.graph_service import GraphService
 from app.application.historical_intelligence_service import HistoricalIntelligenceService
 from app.application.impact_analysis_service import ImpactAnalysisService
+from app.application.notification_service import NotificationService
 from app.application.organization_service import OrganizationService
 from app.application.outbox_service import OutboxService
 from app.application.planner_service import PlannerService
@@ -110,6 +111,9 @@ from app.infrastructure.db.repositories.graph_repository import SqlAlchemyGraphR
 from app.infrastructure.db.repositories.identity_repository import (
     SqlAlchemySessionRepository,
     SqlAlchemyUserRepository,
+)
+from app.infrastructure.db.repositories.notification_repository import (
+    SqlAlchemyNotificationRepository,
 )
 from app.infrastructure.db.repositories.organization_repository import (
     SqlAlchemyOrganizationRepository,
@@ -278,6 +282,18 @@ def get_outbox_service(
     repo: SqlAlchemyOutboxEventRepository = Depends(get_outbox_event_repository),
 ) -> OutboxService:
     return OutboxService(repo)
+
+
+def get_notification_repository(
+    session: AsyncSession = Depends(get_db_session),
+) -> SqlAlchemyNotificationRepository:
+    return SqlAlchemyNotificationRepository(session)
+
+
+def get_notification_service(
+    repo: SqlAlchemyNotificationRepository = Depends(get_notification_repository),
+) -> NotificationService:
+    return NotificationService(repo)
 
 
 # --- Tier 2: application services --------------------------------------------

@@ -179,6 +179,7 @@ class TestPluginMetadata:
 class TestPluginCapabilityOnPlugins:
     def test_echo_capability(self) -> None:
         from app.plugins.echo_plugin import EchoPlugin
+
         plugin = EchoPlugin()
         cap = plugin.capability()
         assert cap.requires_host is False
@@ -186,6 +187,7 @@ class TestPluginCapabilityOnPlugins:
 
     def test_ping_capability(self) -> None:
         from app.plugins.ping_plugin import PingPlugin
+
         plugin = PingPlugin()
         cap = plugin.capability()
         assert "host" in cap.input_asset_types or "domain" in cap.input_asset_types
@@ -193,6 +195,7 @@ class TestPluginCapabilityOnPlugins:
 
     def test_nmap_capability(self) -> None:
         from app.plugins.nmap_plugin import NmapPlugin
+
         plugin = NmapPlugin()
         cap = plugin.capability()
         assert cap.produces_findings is True
@@ -200,6 +203,7 @@ class TestPluginCapabilityOnPlugins:
 
     def test_echo_metadata(self) -> None:
         from app.plugins.echo_plugin import EchoPlugin
+
         plugin = EchoPlugin()
         meta = plugin.metadata()
         assert meta.category == PluginCategory.UTILITY
@@ -207,6 +211,7 @@ class TestPluginCapabilityOnPlugins:
 
     def test_nmap_metadata(self) -> None:
         from app.plugins.nmap_plugin import NmapPlugin
+
         plugin = NmapPlugin()
         meta = plugin.metadata()
         assert meta.category == PluginCategory.SCANNING
@@ -243,48 +248,64 @@ class TestEnhancedRegistry:
         assert "host" in cap.input_asset_types
 
     def test_list_by_category(self, registry: PluginRegistry) -> None:
-        registry.register(_FakePlugin(
-            "recon",
-            meta=PluginMetadata(category=PluginCategory.RECONNAISSANCE),
-        ))
-        registry.register(_FakePlugin(
-            "vuln",
-            meta=PluginMetadata(category=PluginCategory.VULNERABILITY),
-        ))
-        registry.register(_FakePlugin(
-            "scan",
-            meta=PluginMetadata(category=PluginCategory.SCANNING),
-        ))
+        registry.register(
+            _FakePlugin(
+                "recon",
+                meta=PluginMetadata(category=PluginCategory.RECONNAISSANCE),
+            )
+        )
+        registry.register(
+            _FakePlugin(
+                "vuln",
+                meta=PluginMetadata(category=PluginCategory.VULNERABILITY),
+            )
+        )
+        registry.register(
+            _FakePlugin(
+                "scan",
+                meta=PluginMetadata(category=PluginCategory.SCANNING),
+            )
+        )
         recon = registry.list_by_category(PluginCategory.RECONNAISSANCE)
         assert len(recon) == 1
         assert recon[0].name() == "recon"
 
     def test_list_by_tag(self, registry: PluginRegistry) -> None:
-        registry.register(_FakePlugin(
-            "a",
-            meta=PluginMetadata(tags=frozenset({"web", "fast"})),
-        ))
-        registry.register(_FakePlugin(
-            "b",
-            meta=PluginMetadata(tags=frozenset({"network"})),
-        ))
+        registry.register(
+            _FakePlugin(
+                "a",
+                meta=PluginMetadata(tags=frozenset({"web", "fast"})),
+            )
+        )
+        registry.register(
+            _FakePlugin(
+                "b",
+                meta=PluginMetadata(tags=frozenset({"network"})),
+            )
+        )
         web_plugins = registry.list_by_tag("web")
         assert len(web_plugins) == 1
         assert web_plugins[0].name() == "a"
 
     def test_find_compatible(self, registry: PluginRegistry) -> None:
-        registry.register(_FakePlugin(
-            "nmap",
-            cap=PluginCapability(output_asset_types=frozenset({"host", "port", "service"})),
-        ))
-        registry.register(_FakePlugin(
-            "nikto",
-            cap=PluginCapability(input_asset_types=frozenset({"host", "service"})),
-        ))
-        registry.register(_FakePlugin(
-            "subfinder",
-            cap=PluginCapability(output_asset_types=frozenset({"subdomain"})),
-        ))
+        registry.register(
+            _FakePlugin(
+                "nmap",
+                cap=PluginCapability(output_asset_types=frozenset({"host", "port", "service"})),
+            )
+        )
+        registry.register(
+            _FakePlugin(
+                "nikto",
+                cap=PluginCapability(input_asset_types=frozenset({"host", "service"})),
+            )
+        )
+        registry.register(
+            _FakePlugin(
+                "subfinder",
+                cap=PluginCapability(output_asset_types=frozenset({"subdomain"})),
+            )
+        )
         compatible = registry.find_compatible("nmap")
         names = {p.name() for p in compatible}
         assert "nikto" in names
@@ -298,18 +319,24 @@ class TestEnhancedRegistry:
         assert health["b"] is True
 
     def test_validate_compatibility(self, registry: PluginRegistry) -> None:
-        registry.register(_FakePlugin(
-            "producer",
-            cap=PluginCapability(output_asset_types=frozenset({"port"})),
-        ))
-        registry.register(_FakePlugin(
-            "consumer",
-            cap=PluginCapability(input_asset_types=frozenset({"port"})),
-        ))
-        registry.register(_FakePlugin(
-            "incompatible",
-            cap=PluginCapability(input_asset_types=frozenset({"credential"})),
-        ))
+        registry.register(
+            _FakePlugin(
+                "producer",
+                cap=PluginCapability(output_asset_types=frozenset({"port"})),
+            )
+        )
+        registry.register(
+            _FakePlugin(
+                "consumer",
+                cap=PluginCapability(input_asset_types=frozenset({"port"})),
+            )
+        )
+        registry.register(
+            _FakePlugin(
+                "incompatible",
+                cap=PluginCapability(input_asset_types=frozenset({"credential"})),
+            )
+        )
         ok, msg = registry.validate_compatibility("producer", "consumer")
         assert ok is True
         ok, msg = registry.validate_compatibility("producer", "incompatible")
@@ -331,6 +358,7 @@ class TestEnhancedRegistry:
         """Built-in plugins should report health based on binary availability."""
         from app.plugins.nmap_plugin import NmapPlugin
         from app.plugins.ping_plugin import PingPlugin
+
         ping = PingPlugin()
         nmap = NmapPlugin()
         # ping should always be healthy (it's on every OS)
@@ -587,7 +615,7 @@ class TestConditionalExecutionEngine:
         assert self.engine.evaluate_step(step, {"prev": {"output": "has error here"}}) is True
         assert self.engine.evaluate_step(step, {"prev": {"output": "all good"}}) is False
 
-    def test_fail_open_for_missing_reference(self) -> None:
+    def test_fail_closed_for_missing_reference(self) -> None:
         step = WorkflowTemplateStep(
             id="a",
             plugin="ping",
@@ -599,7 +627,7 @@ class TestConditionalExecutionEngine:
                 value="x",
             ),
         )
-        assert self.engine.evaluate_step(step, {}) is True
+        assert self.engine.evaluate_step(step, {}) is False
 
     def test_get_ready_steps(self) -> None:
         steps = [
@@ -695,10 +723,7 @@ class TestWorkflowEngine:
         state = engine.create_execution_state(template, uuid4(), uuid4())
         assert state.workflow_id == "test"
         assert len(state.step_results) == 2
-        assert all(
-            r.status == StepExecutionStatus.PENDING
-            for r in state.step_results.values()
-        )
+        assert all(r.status == StepExecutionStatus.PENDING for r in state.step_results.values())
 
     def test_get_next_steps_initial(self) -> None:
         engine, _ = self._make_engine()
@@ -753,9 +778,7 @@ class TestWorkflowEngine:
             name="Test",
             description="",
             steps=[
-                WorkflowTemplateStep(
-                    id="a", plugin="ping", name="A", max_retries=2
-                ),
+                WorkflowTemplateStep(id="a", plugin="ping", name="A", max_retries=2),
             ],
         )
         state = engine.create_execution_state(template, uuid4(), uuid4())
@@ -821,9 +844,7 @@ class TestWorkflowEngine:
             name="Test",
             description="",
             steps=[
-                WorkflowTemplateStep(
-                    id="a", plugin="nmap", name="A", depends_on=[]
-                ),
+                WorkflowTemplateStep(id="a", plugin="nmap", name="A", depends_on=[]),
                 WorkflowTemplateStep(
                     id="b",
                     plugin="vuln",

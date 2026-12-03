@@ -5,8 +5,8 @@
 # The ONLY service that owns the Docker socket. Runs plugin commands in
 # hardened ephemeral containers via the Docker SDK. Requires at runtime:
 #   * /var/run/docker.sock  (docker socket)
-#   * NET_ADMIN/NET_RAW/SYS_ADMIN capabilities + pid:host  (for nsenter-based
-#     per-container network policy enforcement)
+#   * no host PID namespace or elevated executor capabilities; target-only
+#     policy is installed by a short-lived NET_ADMIN-only helper container
 #   * the `specter-plugins:local` image built from ../Dockerfile.plugins
 # =============================================================================
 
@@ -19,11 +19,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /srv/executor
 
-# nsenter (util-linux) enters the plugin container's network namespace;
-# iptables installs the target-only egress rules into it.
+# iptables is used by the short-lived helper container in the plugin's
+# network namespace. The executor itself does not need NET_ADMIN or nsenter.
 RUN apt-get update && apt-get install -y --no-install-recommends \
         iptables \
-        util-linux \
         ca-certificates \
         curl \
     && rm -rf /var/lib/apt/lists/*

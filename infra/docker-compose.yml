@@ -143,8 +143,8 @@ services:
   # M7.1 — executor: the ONLY service with access to the Docker socket.
   # Runs plugin commands in hardened ephemeral containers (non-root,
   # read-only rootfs, dropped capabilities, resource limits, target-only
-  # network policy enforced via nsenter + iptables into each container's own
-  # network namespace — requires pid:host + NET_ADMIN/NET_RAW/SYS_ADMIN).
+  # network policy installed by a temporary NET_ADMIN-only helper that shares
+  # only the plugin container's network namespace.
   # api / worker / beat have no docker.sock mount and never talk to Docker.
   # --------------------------------------------------------------------------
   executor:
@@ -156,19 +156,12 @@ services:
       - ../.env
     environment:
       PLUGIN_IMAGE: specter-plugins:local
+      POLICY_HELPER_IMAGE: specter-executor:local
       NETWORK_POLICY: target-only
       DEFAULT_CPU_LIMIT: "1.0"
       DEFAULT_MEMORY_LIMIT: "512m"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-    cap_add:
-      - NET_ADMIN
-      - NET_RAW
-      - SYS_ADMIN
-      - SYS_PTRACE
-    security_opt:
-      - seccomp:unconfined
-    pid: host
     ports:
       - "9010:8000"
     depends_on:

@@ -120,7 +120,9 @@ def _evaluate_condition(
         except (ValueError, TypeError):
             return False
 
-    return True
+    # A malformed or future operator must never turn a conditional step into
+    # an unconditional scan. Unknown conditions therefore fail closed.
+    return False
 
 
 def _extract_target_values(plugin_config: dict[str, object]) -> list[str]:
@@ -134,7 +136,7 @@ def _extract_target_values(plugin_config: dict[str, object]) -> list[str]:
             value = raw.strip()
             if value:
                 values.append(value)
-        elif isinstance(raw, (list, tuple)):
+        elif isinstance(raw, list | tuple):
             for item in raw:
                 if isinstance(item, str) and item.strip():
                     values.append(item.strip())

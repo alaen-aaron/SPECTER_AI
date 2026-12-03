@@ -329,6 +329,23 @@ class Evidence:
 
 
 @dataclass(slots=True)
+class Notification:
+    """A project-scoped in-app notice for one current project member."""
+
+    id: UUID
+    project_id: UUID
+    user_id: UUID
+    event_id: UUID
+    event_type: str
+    title: str
+    message: str
+    resource_type: str
+    resource_id: UUID
+    created_at: datetime
+    read_at: datetime | None = None
+
+
+@dataclass(slots=True)
 class AssetObservation:
     """
     M7.3 Phase 2 provenance record: one (ToolResult, Asset) sighting.
