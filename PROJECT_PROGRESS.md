@@ -1,6 +1,6 @@
 # SPECTER_AI — Project Progress
 
-## Current Status: M7.5 Phase 5 backend notifications implemented — SRS v1.1 still has open requirements
+## Current Status: M11 Phase 1 frontend foundation — SRS v1.1 still has open requirements
 
 **Last Updated:** 2026-12-03
 **Current verification:** 1,046 backend tests passed, 2 known async cleanup warnings; Docker doctor PASS (2026-12-03)
@@ -9,7 +9,7 @@
 
 > Historical note: milestone details and validation snapshots below were written at different dates. In particular, the M7.1 executor section and the known-issues list describe the earlier `nsenter` implementation; the current executor uses a temporary NET_ADMIN-only helper sharing the plugin network namespace. Use the latest verification package and Git history for current executor behavior.
 
-> Frontend status: the React app is currently a shell with a health page; it does not yet provide the SRS dashboards, graph, or notification interface. The M7.5 Phase 5 notification work is backend API and event delivery only.
+> Frontend status: the React app now has sign-in, organization/project navigation, recent scans, and in-app notifications. Authorization setup, target management, scan launch, findings/evidence, reporting, dashboards, and graph interactions are still not implemented in the UI.
 
 ---
 

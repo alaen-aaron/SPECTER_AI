@@ -23,14 +23,27 @@ export class ApiError extends Error {
 }
 
 export async function request<TResponse>(path: string, init?: RequestInit): Promise<TResponse> {
+  const token = sessionStorage.getItem("specter_access_token");
   const response = await fetch(path, {
     ...init,
-    headers: { ...DEFAULT_HEADERS, ...init?.headers },
+    headers: {
+      ...DEFAULT_HEADERS,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...init?.headers,
+    },
   });
 
   if (!response.ok) {
-    throw new ApiError(response.status, `Request to ${path} failed with status ${response.status}`);
+    const body = (await response.json().catch(() => null)) as {
+      detail?: string;
+      title?: string;
+    } | null;
+    throw new ApiError(
+      response.status,
+      body?.detail ?? body?.title ?? `Request failed (${response.status})`,
+    );
   }
 
+  if (response.status === 204) return undefined as TResponse;
   return (await response.json()) as TResponse;
 }

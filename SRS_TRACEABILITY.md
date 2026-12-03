@@ -2,7 +2,7 @@
 
 **Reviewed:** 2026-12-03  
 **Specification:** `docs/SPECTER_AI_SRS.md` v1.1  
-**Code baseline:** `cf77c5d` plus the workflow-condition hardening described below
+**Code baseline:** `8504545` plus the M11 Phase 1 frontend foundation described below
 
 This is a repository-level status audit, not a certification or a claim that every
 acceptance criterion has been independently re-tested. A requirement group is
@@ -21,9 +21,9 @@ marked **partial** whenever at least one requirement in that group is still open
 | FR-7.1–7.6 AI decision engine | Partial | Planner, approval-gated execution, analysis, risk scoring, explanations, and report drafting services exist. Verify score formula against CVSS/exposure requirements; AI-draft watermark and approval UX are not demonstrated in the frontend. |
 | FR-8.1–8.3 Attack graph | Partial | Graph projection, path and impact services exist (`graph_projector.py`, `attack_path_service.py`, `impact_analysis_service.py`). Interactive React Flow/BloodHound view and linked evidence/finding interactions remain. |
 | FR-9.1–9.3 Evidence | Partial | Evidence records carry collector/time/hash metadata and `EvidenceStore` writes hash-named content-addressed files. Object-store durability, write-once enforcement under concurrent writes, source-scan chain of custody, and screenshot/session capture need end-to-end verification. |
-| FR-10.1–10.3 Dashboards | Partial | Backend intelligence and metrics endpoints exist. The SRS executive/technical dashboards, live status feed, and historical trend UI are not complete. |
+| FR-10.1–10.3 Dashboards | Partial | First frontend workspace shell summarizes project count, recent scans, and unread notifications. SRS executive/technical dashboards, live status feed, risk trends, and historical visualizations remain. |
 | FR-11.1–11.3 Reporting | Partial | Versioned reports, finalization, redaction, templates, and PDF export exist (`report_service.py`, `reports.py`). DOCX export and complete acceptance against the SRS report sections remain unverified. |
-| FR-12.1–12.3 Collaboration | Partial | M7.5 now persists per-user in-app campaign notifications, with project-scoped list/read APIs and an idempotent outbox adapter. There is no frontend UI yet; comments/@mentions, email/Slack/Teams senders, and WebSocket updates remain open. |
+| FR-12.1–12.3 Collaboration | Partial | M7.5 persists per-user in-app campaign notifications with project-scoped list/read APIs and an idempotent outbox adapter; the new project workspace displays and marks these notifications read. Comments/@mentions, email/Slack/Teams senders, and WebSocket updates remain open. |
 | FR-13.1–13.2 Audit and API | Partial | Append-only audit records and REST routes exist. Scoped API keys and complete audit coverage for every listed action are outstanding. |
 | FR-14.1–14.6 Knowledge graph | Partial | Project-scoped graph projection, traversal, impact analysis, and graph-aware services exist. Verify all specified node/edge types, automatic projection coverage, and report integration; graph UI remains open under FR-8. |
 
@@ -84,18 +84,19 @@ the unknown operator and missing reference cases.
 
 ## UI scope
 
-The current `frontend/src` contains only the app shell, router, API client, and
-health page. There is no product dashboard or notification UI. This phase
-therefore delivers backend APIs for future frontend consumption; it does not
-claim that users can see notifications through a graphical interface today.
+The React frontend now includes session sign-in, authenticated organization and
+project selection, recent scan activity, and a project notification feed with
+mark-as-read. It remains an early navigation and monitoring slice; users cannot
+yet configure authorization, targets, or scans, inspect findings/evidence,
+review AI recommendations, or generate/read reports through the UI.
 
 ## Recommended next work
 
-1. Build the first usable frontend: project authorization → scan → finding
-   and evidence → report, then add the SRS dashboards, AI review state, and graph.
-2. Extend M7.5 reactions with project webhooks and then add frontend notification
-   visibility; email and WebSocket delivery remain later work.
-3. Close enterprise and release gates: API keys/OIDC, retention/export,
+1. Continue the frontend core workflow: project authorization → targets → scan
+   launch/monitoring → findings and evidence → report review.
+2. Add SRS dashboards, AI approval/review state, and interactive graph views.
+3. Extend M7.5 reactions with webhooks; email and WebSocket delivery remain later work.
+4. Close enterprise and release gates: API keys/OIDC, retention/export,
    production deployment documentation, CI security checks, coverage, load, and
    performance evidence.
 
