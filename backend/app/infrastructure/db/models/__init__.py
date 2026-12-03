@@ -26,6 +26,7 @@ from app.infrastructure.db.models.evidence import EvidenceModel
 from app.infrastructure.db.models.finding import FindingModel, finding_tool_results
 from app.infrastructure.db.models.graph import GraphEdgeModel, GraphNodeModel
 from app.infrastructure.db.models.identity import SessionModel, UserModel
+from app.infrastructure.db.models.notification import NotificationModel
 from app.infrastructure.db.models.organization import (
     OrganizationInvitationModel,
     OrganizationMemberModel,
@@ -61,6 +62,7 @@ __all__ = [
     "OrganizationInvitationModel",
     "OrganizationMemberModel",
     "OrganizationModel",
+    "NotificationModel",
     "ProjectMemberModel",
     "ProjectModel",
     "ReportModel",

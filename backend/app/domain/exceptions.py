@@ -215,9 +215,7 @@ class FindingProjectMismatchError(DomainError):
         self.finding_id = finding_id
         self.requested_project_id = requested_project_id
         self.owning_project_id = owning_project_id
-        super().__init__(
-            f"Finding {finding_id} does not belong to project {requested_project_id}."
-        )
+        super().__init__(f"Finding {finding_id} does not belong to project {requested_project_id}.")
 
 
 class FindingNotFoundError(DomainError):
@@ -230,6 +228,12 @@ class EvidenceNotFoundError(DomainError):
     def __init__(self, evidence_id: UUID) -> None:
         self.evidence_id = evidence_id
         super().__init__(f"Evidence {evidence_id} not found.")
+
+
+class NotificationNotFoundError(DomainError):
+    def __init__(self, notification_id: UUID) -> None:
+        self.notification_id = notification_id
+        super().__init__(f"Notification {notification_id} not found.")
 
 
 class EvidenceAttachmentError(DomainError):

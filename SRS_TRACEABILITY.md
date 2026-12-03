@@ -23,7 +23,7 @@ marked **partial** whenever at least one requirement in that group is still open
 | FR-9.1–9.3 Evidence | Partial | Evidence records carry collector/time/hash metadata and `EvidenceStore` writes hash-named content-addressed files. Object-store durability, write-once enforcement under concurrent writes, source-scan chain of custody, and screenshot/session capture need end-to-end verification. |
 | FR-10.1–10.3 Dashboards | Partial | Backend intelligence and metrics endpoints exist. The SRS executive/technical dashboards, live status feed, and historical trend UI are not complete. |
 | FR-11.1–11.3 Reporting | Partial | Versioned reports, finalization, redaction, templates, and PDF export exist (`report_service.py`, `reports.py`). DOCX export and complete acceptance against the SRS report sections remain unverified. |
-| FR-12.1–12.3 Collaboration | Missing / partial | No demonstrated finding comment threads/@mentions, in-app/email/Slack/Teams notifications, or WebSocket updates. The event outbox and logging delivery adapter are infrastructure only, not user-facing delivery. |
+| FR-12.1–12.3 Collaboration | Partial | M7.5 now persists per-user in-app campaign notifications, with project-scoped list/read APIs and an idempotent outbox adapter. There is no frontend UI yet; comments/@mentions, email/Slack/Teams senders, and WebSocket updates remain open. |
 | FR-13.1–13.2 Audit and API | Partial | Append-only audit records and REST routes exist. Scoped API keys and complete audit coverage for every listed action are outstanding. |
 | FR-14.1–14.6 Knowledge graph | Partial | Project-scoped graph projection, traversal, impact analysis, and graph-aware services exist. Verify all specified node/edge types, automatic projection coverage, and report integration; graph UI remains open under FR-8. |
 
@@ -53,8 +53,9 @@ later work:
   project (`require_project_role_for_run`).
 - Schedule claiming uses `FOR UPDATE SKIP LOCKED`; campaign schedules reuse the
   bounded M7.4 autonomous engine.
-- The transactional event outbox and retrying relay substrate exist. The current
-  adapter is logging-only; notification and webhook delivery remain incomplete.
+- The transactional event outbox and retrying relay substrate exist. A new
+  adapter now persists deduplicated campaign notifications for current project
+  members; webhook/email delivery remains incomplete.
 - The executor was updated after the old verification snapshot to use a
   temporary NET_ADMIN-only helper scoped to a plugin network namespace, without
   host PID access.
@@ -81,13 +82,19 @@ the unknown operator and missing reference cases.
 - Ruff and Black checks passed for all changed Python modules and tests.
 - `git diff --check` passed.
 
+## UI scope
+
+The current `frontend/src` contains only the app shell, router, API client, and
+health page. There is no product dashboard or notification UI. This phase
+therefore delivers backend APIs for future frontend consumption; it does not
+claim that users can see notifications through a graphical interface today.
+
 ## Recommended next work
 
-1. Finish M7.5 user-facing reactions: notification persistence/read APIs and a
-   concrete delivery adapter, with project scoping, deduplication, and retry
-   tests.
-2. Complete the frontend acceptance path: project authorization → scan → finding
+1. Build the first usable frontend: project authorization → scan → finding
    and evidence → report, then add the SRS dashboards, AI review state, and graph.
+2. Extend M7.5 reactions with project webhooks and then add frontend notification
+   visibility; email and WebSocket delivery remain later work.
 3. Close enterprise and release gates: API keys/OIDC, retention/export,
    production deployment documentation, CI security checks, coverage, load, and
    performance evidence.

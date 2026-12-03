@@ -13,13 +13,14 @@ from app.api.v1.routers import (
     ai_engine,
     assets,
     auth,
-    autonomous,
     authorization,
+    autonomous,
     evidence,
     findings,
     graph,
     health,
     intelligence,
+    notifications,
     organizations,
     plugins,
     projects,
@@ -34,6 +35,7 @@ api_v1_router = APIRouter()
 api_v1_router.include_router(health.router)
 api_v1_router.include_router(auth.router)
 api_v1_router.include_router(organizations.router)
+api_v1_router.include_router(notifications.router)
 api_v1_router.include_router(projects.router)
 api_v1_router.include_router(targets.router)
 api_v1_router.include_router(authorization.router)

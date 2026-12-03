@@ -31,6 +31,7 @@ from app.domain.entities import (
     Finding,
     GraphEdge,
     GraphNode,
+    Notification,
     Organization,
     OrganizationInvitation,
     OrganizationMember,
@@ -472,3 +473,25 @@ class OutboxEventRepository(Protocol):
         error: str,
         retry_at: datetime | None,
     ) -> None: ...
+
+
+class NotificationRepository(Protocol):
+    """In-app notification storage and project membership recipient lookup."""
+
+    async def list_project_member_ids(self, project_id: UUID) -> list[UUID]: ...
+    async def add_many(self, notifications: list[Notification]) -> None: ...
+    async def list_for_user_project(
+        self,
+        project_id: UUID,
+        user_id: UUID,
+        limit: int,
+        offset: int,
+        unread_only: bool,
+    ) -> list[Notification]: ...
+    async def mark_read(
+        self,
+        notification_id: UUID,
+        project_id: UUID,
+        user_id: UUID,
+        read_at: datetime,
+    ) -> Notification | None: ...

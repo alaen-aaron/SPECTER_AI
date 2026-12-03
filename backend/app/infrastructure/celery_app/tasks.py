@@ -1006,7 +1006,7 @@ async def _run_outbox_relay() -> None:
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
     from app.core.config import get_settings
-    from app.infrastructure.event.delivery import LoggingDeliveryAdapter
+    from app.infrastructure.event.notification_adapter import InAppNotificationDeliveryAdapter
     from app.infrastructure.event.relay import RetryPolicy, run_outbox_relay
 
     settings = get_settings()
@@ -1023,7 +1023,7 @@ async def _run_outbox_relay() -> None:
                 max_delay_seconds=settings.OUTBOX_RELAY_RETRY_MAX_DELAY_SECONDS,
                 jitter_seconds=settings.OUTBOX_RELAY_RETRY_JITTER_SECONDS,
             ),
-            adapter=LoggingDeliveryAdapter(),
+            adapter=InAppNotificationDeliveryAdapter(session_factory),
         )
     finally:
         await engine.dispose()
