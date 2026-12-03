@@ -195,9 +195,7 @@ class SqlAlchemyOutboxEventRepository:
         await self._session.flush()
 
     async def _current_status_or_unknown(self, event_id: UUID) -> str:
-        stmt = select(EventOutboxModel.status).where(
-            EventOutboxModel.event_id == event_id
-        )
+        stmt = select(EventOutboxModel.status).where(EventOutboxModel.event_id == event_id)
         result = await self._session.execute(stmt)
         value = result.scalar_one_or_none()
         return "missing" if value is None else value
@@ -217,3 +215,67 @@ async def get_outbox_event_by_id(
     stmt = select(EventOutboxModel).where(EventOutboxModel.event_id == event_id)
     result = await session.execute(stmt)
     return result.scalars().first()
+
+
+async def count_pending_events(session: SqlAsyncSession) -> int:
+    """Number of outbox events still waiting to be claimed (4-B3 metric).
+
+    Pending = status `pending`, claim window open, and any configured retry
+    time already reached. Filters use ``func.now()`` so the count matches the
+    same DB-side clock the claim query relies on.
+    """
+    stmt = (
+        select(func.count())
+        .select_from(EventOutboxModel)
+        .where(
+            EventOutboxModel.status == "pending",
+            EventOutboxModel.available_after <= func.now(),
+            or_(
+                EventOutboxModel.next_retry_at.is_(None),
+                EventOutboxModel.next_retry_at <= func.now(),
+            ),
+        )
+    )
+    result = await session.execute(stmt)
+    return int(result.scalar_one())
+
+
+async def count_delivering_events(session: SqlAsyncSession) -> int:
+    """Number of outbox events currently mid-delivery (4-B3 metric).
+
+    An event that is ``delivering`` with a future ``next_retry_at`` is still
+    being delivered (or waiting on its scheduled retry) and thus in flight —
+    either genuinely executing or about to be retried.
+    """
+    stmt = (
+        select(func.count())
+        .select_from(EventOutboxModel)
+        .where(
+            EventOutboxModel.status == "delivering",
+            EventOutboxModel.next_retry_at > func.now(),
+        )
+    )
+    result = await session.execute(stmt)
+    return int(result.scalar_one())
+
+
+async def oldest_pending_age_seconds(session: SqlAsyncSession, now: datetime) -> float:
+    """Seconds since the oldest claimable pending event was created (4-B3 metric).
+
+    Returns ``0.0`` when the outbox is empty so the gauge stays bounded and
+    meaningful (a backlog that has fully drained reports zero lag). The
+    injected ``now`` keeps the age deterministic for tests.
+    """
+    stmt = select(func.min(EventOutboxModel.available_after)).where(
+        EventOutboxModel.status == "pending",
+        EventOutboxModel.available_after <= func.now(),
+        or_(
+            EventOutboxModel.next_retry_at.is_(None),
+            EventOutboxModel.next_retry_at <= func.now(),
+        ),
+    )
+    result = await session.execute(stmt)
+    oldest = result.scalar_one_or_none()
+    if oldest is None:
+        return 0.0
+    return max((now - oldest).total_seconds(), 0.0)

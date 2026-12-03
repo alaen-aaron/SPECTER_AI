@@ -39,6 +39,17 @@ from tests.integration.conftest import requires_postgres
 
 pytestmark = requires_postgres
 
+# `event_outbox` is a single shared table: this suite runs against the same
+# Postgres the live stack (api/worker/beat) writes to, and the live API tests
+# commit `campaign.run.started` rows asynchronously. Seeding every
+# "should be claimable" row this far in the past guarantees it sorts ahead of
+# any row a background worker commits mid-test (`claim_next_batch` orders by
+# `available_after`, then `event_id`), so the seeded rows are always inside the
+# claimed batch no matter what else lands in the table. Assertions below are
+# still written against the seeded ids only, so extra foreign rows in the same
+# batch never affect them.
+_DUE_SKEW = timedelta(days=365)
+
 
 async def _insert_event(
     db_session: AsyncSession,
@@ -72,7 +83,7 @@ async def _insert_event(
         created_at=now,
         scan_id=None,
         specversion="1.0",
-        available_after=available_after if available_after is not None else now,
+        available_after=available_after if available_after is not None else now - _DUE_SKEW,
         status=status,
         attempts=attempts,
         max_attempts=10,
@@ -151,7 +162,7 @@ async def test_a_legacy_rows_get_server_defaults_and_remain_claimable(
 
     repo = SqlAlchemyOutboxEventRepository(db_session)
     claimed = await repo.claim_next_batch(now, limit=10, lease=timedelta(minutes=5))
-    assert [e.id for e in claimed] == [legacy_id]
+    assert legacy_id in {e.id for e in claimed}
 
 
 @pytest.mark.asyncio
@@ -165,9 +176,8 @@ async def test_b_claim_transitions_pending_to_delivering_and_bumps_attempts(
 
     repo = SqlAlchemyOutboxEventRepository(db_session)
     claimed = await repo.claim_next_batch(now, limit=10, lease=timedelta(minutes=5))
-    assert len(claimed) == 2
     claimed_ids = {e.id for e in claimed}
-    assert claimed_ids == {id1, id2}
+    assert {id1, id2} <= claimed_ids
     for entity in claimed:
         assert entity.status == "delivering"
         assert entity.attempts == 1
@@ -193,7 +203,9 @@ async def test_c_claim_excludes_future_available_after(
 
     repo = SqlAlchemyOutboxEventRepository(db_session)
     claimed = await repo.claim_next_batch(now, limit=10)
-    assert [e.id for e in claimed] == [due]
+    claimed_ids = {e.id for e in claimed}
+    assert due in claimed_ids
+    assert not_yet not in claimed_ids
     assert (await _get_row(db_session, not_yet)).status == "pending"
 
 
@@ -219,7 +231,9 @@ async def test_d_claim_excludes_future_retry_backoff_gate(
 
     repo = SqlAlchemyOutboxEventRepository(db_session)
     claimed = await repo.claim_next_batch(now, limit=10)
-    assert [e.id for e in claimed] == [expired]
+    claimed_ids = {e.id for e in claimed}
+    assert expired in claimed_ids
+    assert gated not in claimed_ids
     assert (await _get_row(db_session, gated)).status == "pending"
 
 
@@ -229,12 +243,12 @@ async def test_e_claim_excludes_delivered_and_dead_letter(
 ) -> None:
     """Settled rows (`delivered`/`dead_letter`) are never claimed again."""
     now = datetime.now(UTC)
-    await _insert_event(db_session, tag="delivered", now=now, status="delivered")
-    await _insert_event(db_session, tag="dead", now=now, status="dead_letter")
+    settled = await _insert_event(db_session, tag="delivered", now=now, status="delivered")
+    dead = await _insert_event(db_session, tag="dead", now=now, status="dead_letter")
 
     repo = SqlAlchemyOutboxEventRepository(db_session)
     claimed = await repo.claim_next_batch(now, limit=10)
-    assert claimed == []
+    assert not {settled, dead} & {e.id for e in claimed}
 
 
 @pytest.mark.asyncio
@@ -269,7 +283,11 @@ async def test_f_claim_orders_by_available_after_then_event_id(
 
     repo = SqlAlchemyOutboxEventRepository(db_session)
     claimed = await repo.claim_next_batch(now, limit=10)
-    assert [e.id for e in claimed] == [earliest, tied_first, tied_second]
+    expected = [earliest, tied_first, tied_second]
+    # Only the seeded rows are asserted on, but their relative order (oldest
+    # `available_after` first, ties broken by `event_id`) is the point of the
+    # test, so the filtered subsequence must match exactly.
+    assert [e.id for e in claimed if e.id in set(expected)] == expected
 
 
 @pytest.mark.asyncio
@@ -283,8 +301,9 @@ async def test_g_claim_without_lease_leaves_no_watermark(
 
     repo = SqlAlchemyOutboxEventRepository(db_session)
     claimed = await repo.claim_next_batch(now, limit=10)
-    assert [e.id for e in claimed] == [event_id]
-    assert claimed[0].next_retry_at is None
+    seeded = [e for e in claimed if e.id == event_id]
+    assert len(seeded) == 1
+    assert seeded[0].next_retry_at is None
     assert (await _get_row(db_session, event_id)).next_retry_at is None
 
 
@@ -314,7 +333,9 @@ async def test_h_requeue_expired_revives_stale_delivering_rows(
 
     repo = SqlAlchemyOutboxEventRepository(db_session)
     requeued = await repo.requeue_expired(now)
-    assert [e.id for e in requeued] == [stale]
+    requeued_ids = {e.id for e in requeued}
+    assert stale in requeued_ids
+    assert live not in requeued_ids
 
     stale_row = await _get_row(db_session, stale)
     assert stale_row.status == "pending"
@@ -333,30 +354,33 @@ async def test_i_requeue_expired_ignores_non_delivering_rows(
     """Only `delivering` rows are requeued — `pending` (retry backoff),
     `delivered`, and `dead_letter` rows are never touched."""
     now = datetime.now(UTC)
-    await _insert_event(
-        db_session,
-        tag="pending",
-        now=now,
-        status="pending",
-        next_retry_at=now - timedelta(hours=1),
-    )
-    await _insert_event(
-        db_session,
-        tag="delivered",
-        now=now,
-        status="delivered",
-        next_retry_at=now - timedelta(hours=1),
-    )
-    await _insert_event(
-        db_session,
-        tag="dead",
-        now=now,
-        status="dead_letter",
-        next_retry_at=now - timedelta(hours=1),
-    )
+    untouched = [
+        await _insert_event(
+            db_session,
+            tag="pending",
+            now=now,
+            status="pending",
+            next_retry_at=now - timedelta(hours=1),
+        ),
+        await _insert_event(
+            db_session,
+            tag="delivered",
+            now=now,
+            status="delivered",
+            next_retry_at=now - timedelta(hours=1),
+        ),
+        await _insert_event(
+            db_session,
+            tag="dead",
+            now=now,
+            status="dead_letter",
+            next_retry_at=now - timedelta(hours=1),
+        ),
+    ]
 
     repo = SqlAlchemyOutboxEventRepository(db_session)
-    assert await repo.requeue_expired(now) == []
+    requeued_ids = {e.id for e in await repo.requeue_expired(now)}
+    assert not set(untouched) & requeued_ids
 
 
 @pytest.mark.asyncio
@@ -481,7 +505,7 @@ async def test_o_claim_is_flush_only_and_dies_with_transaction(
 
     repo = SqlAlchemyOutboxEventRepository(db_session)
     claimed = await repo.claim_next_batch(now, limit=10, lease=timedelta(minutes=5))
-    assert [e.id for e in claimed] == [event_id]
+    assert event_id in {e.id for e in claimed}
     assert (await _get_row(db_session, event_id)).status == "delivering"
 
     engine = create_async_engine(str(get_settings().DATABASE_URL))
@@ -524,9 +548,11 @@ async def test_q_concurrent_claim_skips_locked_rows(
     `FOR UPDATE SKIP LOCKED` on the first's uncommitted batch, takes only
     the rows the first did not touch."""
     now = datetime.now(UTC)
-    await _insert_event(db_session, tag="c0", now=now)
-    await _insert_event(db_session, tag="c1", now=now)
-    await _insert_event(db_session, tag="c2", now=now)
+    seeded_ids = {
+        await _insert_event(db_session, tag="c0", now=now),
+        await _insert_event(db_session, tag="c1", now=now),
+        await _insert_event(db_session, tag="c2", now=now),
+    }
     await db_session.commit()
 
     repo = SqlAlchemyOutboxEventRepository(db_session)
@@ -546,7 +572,12 @@ async def test_q_concurrent_claim_skips_locked_rows(
         await engine.dispose()
 
     claimed2_ids = {e.id for e in claimed2}
-    assert len(claimed2) == 1
+    # Worker 2 may also pick up rows a background writer committed in the
+    # meantime, so assert the split of the *seeded* rows: worker 1 took two
+    # (its limit), worker 2 took exactly the one it could not lock, and the two
+    # batches never overlap.
+    assert len(claimed1_ids & seeded_ids) == 2
+    assert len(claimed2_ids & seeded_ids) == 1
     assert claimed1_ids.isdisjoint(claimed2_ids)
 
 
@@ -571,8 +602,7 @@ async def test_r_claim_returns_fully_mapped_entities(
     claimed: list[OutboxEvent] = await repo.claim_next_batch(
         now, limit=10, lease=timedelta(minutes=5)
     )
-    assert len(claimed) == 1
-    entity = claimed[0]
+    entity = next(e for e in claimed if e.id == event_id)
     assert entity.id == event_id
     assert entity.event_type == OutboxEventType.CAMPAIGN_RUN_STARTED.value
     assert entity.schema_version == 1

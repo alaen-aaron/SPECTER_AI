@@ -45,7 +45,9 @@ def _make_login_service(user_repo, session_repo, settings) -> LoginService:
         user_repository=user_repo,
         session_repository=session_repo,
         verify_password=verify_password,
-        create_access_token=lambda uid: create_access_token(uid, settings),
+        create_access_token=(
+            lambda uid, ver=0: create_access_token(uid, settings, token_version=ver)
+        ),
         generate_refresh_token=generate_refresh_token,
         hash_refresh_token=hash_refresh_token,
     )
@@ -125,7 +127,9 @@ async def test_refresh_rotates_token_and_revokes_old_session(user_repo, session_
     refresh_service = RefreshTokenService(
         user_repository=user_repo,
         session_repository=session_repo,
-        create_access_token=lambda uid: create_access_token(uid, settings),
+        create_access_token=(
+            lambda uid, ver=0: create_access_token(uid, settings, token_version=ver)
+        ),
         generate_refresh_token=generate_refresh_token,
         hash_refresh_token=hash_refresh_token,
     )
@@ -147,7 +151,9 @@ async def test_refresh_rejects_unknown_token(user_repo, session_repo, settings):
     refresh_service = RefreshTokenService(
         user_repository=user_repo,
         session_repository=session_repo,
-        create_access_token=lambda uid: create_access_token(uid, settings),
+        create_access_token=(
+            lambda uid, ver=0: create_access_token(uid, settings, token_version=ver)
+        ),
         generate_refresh_token=generate_refresh_token,
         hash_refresh_token=hash_refresh_token,
     )
@@ -169,7 +175,9 @@ async def test_logout_revokes_session_so_refresh_then_fails(user_repo, session_r
     refresh_service = RefreshTokenService(
         user_repository=user_repo,
         session_repository=session_repo,
-        create_access_token=lambda uid: create_access_token(uid, settings),
+        create_access_token=(
+            lambda uid, ver=0: create_access_token(uid, settings, token_version=ver)
+        ),
         generate_refresh_token=generate_refresh_token,
         hash_refresh_token=hash_refresh_token,
     )
@@ -191,7 +199,9 @@ async def test_logout_all_revokes_every_session_for_user(user_repo, session_repo
     refresh_service = RefreshTokenService(
         user_repository=user_repo,
         session_repository=session_repo,
-        create_access_token=lambda uid: create_access_token(uid, settings),
+        create_access_token=(
+            lambda uid, ver=0: create_access_token(uid, settings, token_version=ver)
+        ),
         generate_refresh_token=generate_refresh_token,
         hash_refresh_token=hash_refresh_token,
     )

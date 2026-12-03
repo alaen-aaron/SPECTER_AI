@@ -27,6 +27,7 @@ def _user_to_entity(row: UserModel) -> User:
         full_name=row.full_name,
         is_active=row.is_active,
         created_at=row.created_at,
+        token_version=row.token_version or 0,
     )
 
 
@@ -66,9 +67,28 @@ class SqlAlchemyUserRepository:
             password_hash=user.password_hash,
             full_name=user.full_name,
             is_active=user.is_active,
+            token_version=user.token_version,
         )
         self._session.add(model)
         await self._session.flush()
+
+    async def bump_token_version(self, user_id: UUID) -> int:
+        """H1 — increment the user's token_version, invalidating every access
+        token previously issued to them. Returns the new version.
+
+        Uses `RETURNING` so the caller reads the authoritative value without a
+        second round-trip.
+        """
+        stmt = (
+            update(UserModel)
+            .where(UserModel.id == user_id)
+            .values(token_version=UserModel.token_version + 1)
+            .returning(UserModel.token_version)
+        )
+        result = await self._session.execute(stmt)
+        new_version = result.scalar_one_or_none()
+        await self._session.flush()
+        return int(new_version) if new_version is not None else 0
 
 
 class SqlAlchemySessionRepository:

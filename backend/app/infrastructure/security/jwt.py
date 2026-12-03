@@ -29,20 +29,34 @@ class AccessTokenPayload(BaseModel):
     sub: str
     exp: datetime
     iat: datetime
+    # H1: the user's token_version at issue time. Optional so tokens minted
+    # before the H1 migration (no `ver` claim) still decode, as version 0.
+    ver: int = 0
 
 
 class InvalidAccessTokenError(Exception):
     """Raised when an access token is malformed, expired, or has a bad signature."""
 
 
-def create_access_token(user_id: UUID, settings: Settings, *, now: datetime | None = None) -> str:
-    """Issue a signed JWT access token for `user_id`."""
+def create_access_token(
+    user_id: UUID,
+    settings: Settings,
+    *,
+    token_version: int = 0,
+    now: datetime | None = None,
+) -> str:
+    """Issue a signed JWT access token for `user_id`.
+
+    `token_version` is embedded as the `ver` claim so `logout-all` can
+    invalidate every already-issued token for this user.
+    """
     issued_at = now or datetime.now(UTC)
     expires_at = issued_at + timedelta(minutes=settings.JWT_ACCESS_TTL_MIN)
     payload = {
         "sub": str(user_id),
         "iat": issued_at,
         "exp": expires_at,
+        "ver": token_version,
     }
     return jwt.encode(payload, settings.JWT_SECRET, algorithm="HS256")
 

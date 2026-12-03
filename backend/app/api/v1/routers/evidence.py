@@ -10,6 +10,7 @@ from fastapi.responses import StreamingResponse
 from app.api.v1.deps import (
     get_current_user,
     get_evidence_service,
+    require_evidence_view_permission,
     require_finding_view_permission,
 )
 from app.api.v1.schemas.evidence import EvidenceResponse, PaginatedEvidenceResponse
@@ -66,7 +67,7 @@ async def list_evidence(
 async def get_evidence(
     evidence_id: UUID,
     service: EvidenceService = Depends(get_evidence_service),
-    _member: ProjectMember = Depends(require_finding_view_permission()),
+    _member: ProjectMember = Depends(require_evidence_view_permission()),
 ) -> Evidence:
     return await service.get(evidence_id)
 
@@ -78,7 +79,7 @@ async def get_evidence(
 async def download_evidence(
     evidence_id: UUID,
     service: EvidenceService = Depends(get_evidence_service),
-    _member: ProjectMember = Depends(require_finding_view_permission()),
+    _member: ProjectMember = Depends(require_evidence_view_permission()),
 ) -> StreamingResponse:
     evidence = await service.get(evidence_id)
     content = await service.get_content(evidence_id)

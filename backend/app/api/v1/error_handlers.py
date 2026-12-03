@@ -25,6 +25,7 @@ from app.domain.exceptions import (
     EvidenceAttachmentError,
     EvidenceNotFoundError,
     FindingNotFoundError,
+    FindingProjectMismatchError,
     GraphEdgeNotFoundError,
     GraphNodeNotFoundError,
     InactiveUserError,
@@ -66,6 +67,7 @@ from app.domain.exceptions import (
     WorkflowNotExecutableError,
     WorkflowNotFoundError,
     WorkflowStepDependencyError,
+    WorkflowStepNotFoundError,
     WorkflowStepTargetError,
 )
 
@@ -99,6 +101,7 @@ _EXCEPTION_MAP: dict[type[DomainError], tuple[int, str]] = {
     InvalidPluginConfigError: (422, "invalid-plugin-config"),
     AssetNotFoundError: (404, "asset-not-found"),
     FindingNotFoundError: (404, "finding-not-found"),
+    FindingProjectMismatchError: (403, "finding-project-mismatch"),
     EvidenceNotFoundError: (404, "evidence-not-found"),
     EvidenceAttachmentError: (422, "evidence-attachment-error"),
     ReportNotFoundError: (404, "report-not-found"),
@@ -111,6 +114,7 @@ _EXCEPTION_MAP: dict[type[DomainError], tuple[int, str]] = {
     WorkflowNotExecutableError: (409, "workflow-not-executable"),
     WorkflowStepDependencyError: (422, "workflow-step-dependency-error"),
     WorkflowStepTargetError: (422, "workflow-step-target-error"),
+    WorkflowStepNotFoundError: (404, "workflow-step-not-found"),
     WorkflowExecutionNotFoundError: (404, "workflow-execution-not-found"),
     WorkflowExecutionNotCancellableError: (409, "workflow-execution-not-cancellable"),
     ScheduleNotFoundError: (404, "schedule-not-found"),

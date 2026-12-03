@@ -41,7 +41,7 @@ FRONTEND_DIR = REPO_ROOT / "frontend"
 POSTGRES_PORT = 5432
 REDIS_PORT = 6379
 MINIO_PORT = 9000
-API_PORT = 8000
+API_PORT = 9002
 FRONTEND_PORT = 5173
 
 REQUIRED_PYTHON = (3, 12)
@@ -186,7 +186,7 @@ def check_required_ports() -> CheckResult:
         "postgres (5432)": POSTGRES_PORT,
         "redis (6379)": REDIS_PORT,
         "minio (9000)": MINIO_PORT,
-        "api (8000)": API_PORT,
+        "api (9002)": API_PORT,
         "frontend (5173)": FRONTEND_PORT,
     }
     lines = []
@@ -422,6 +422,11 @@ def run_all() -> Report:
 
 
 def print_human_report(report: Report) -> None:
+    # The report includes Unicode status marks. Windows PowerShell may give
+    # Python a legacy cp1252 stdout stream, which cannot encode them.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+
     width = 51
     print("=" * width)
     print("SPECTER_AI Verification")

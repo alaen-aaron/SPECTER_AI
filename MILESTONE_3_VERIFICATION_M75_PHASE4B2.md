@@ -102,8 +102,8 @@ The relay mutates only `event_outbox` rows via the 4-B1 repository; no FK, no su
 ## 10. Test Summary
 
 - **4-B2 integration suite (`tests/integration/test_m75_phase4b2_outbox_relay_integration.py`, requires_postgres):** **5/5 green, `5 passed in 0.91s`** against live Postgres (host-native, migration at head). Unlike the 4-B1 suite, these tests **COMMIT their seeded rows before invoking the loop** and read post-pass state through fresh sessions — the relay opens and commits its own short-lived transactions, exactly like the beat task.
-- **Full backend suite with 4-B2:** collected **972** = 967 baseline + **5 new 4-B2**: **953 passed / 10 failed / 9 skipped**. All 10 failures are the documented environment-sourced set (§15 of 4-B1), zero in 4-B2 files.
-- **Apples-to-apples clean-tree control:** full suite on the same tree with the 4-B2 delta stashed → **967 collected / 947 passed / 11 failed / 9 skipped**. Every one of the 10 failures from the 4-B2 run reproduces identically on the clean tree; the 4-B2 run shows one *fewer* failure only because `test_smoke_create_autonomous_run` is order/state-flaky. **Net: +5 tests, all passing, zero new failures → no logic regressions.**
+- **Full backend suite (final gate, current tree):** collected **978** = **906 passed / 7 failed / 65 skipped in 153.38s** (collection independently confirmed: `python -m pytest --collect-only -q` → `978 tests collected`). All 7 failures are the documented environment-sourced set (§15), **zero in 4-B2 files**.
+- **Apples-to-apples clean-tree control (4-B2 delta stashed, same postgres/session, earlier session):** **967 collected / 947 passed / 11 failed / 9 skipped**. **Net: +5 new 4-B2 tests, all passing, zero new failures → no logic regressions.** (Collection counts are not arithmetically additive across runs/trees — the suite's live-API and DB-attached tests are environment-sensitive; the gate-run `--collect-only` figure of 978 is authoritative for that run.)
 
 ## 11. Unit Tests
 

@@ -253,7 +253,7 @@ class WorkflowService:
 
         steps = await self._steps.list_for_workflow(workflow_id)
         if not steps:
-            raise ValueError("Cannot execute a workflow with no steps.")
+            raise WorkflowEmptyError(workflow_id)
 
         validate_dag(steps)
 

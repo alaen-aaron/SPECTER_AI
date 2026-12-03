@@ -110,7 +110,7 @@ class Settings(BaseSettings):
     AUTONOMOUS_MAX_RETRIES_PER_ACTION: int = Field(default=1)
     AUTONOMOUS_STALLED_THRESHOLD_SECONDS: int = Field(default=300)
 
-    # --- Event outbox relay (M7.5 Phase 4-B2) ---------------------------------
+    # --- Event outbox relay (M7.5 Phase 4-B2/B3) ------------------------------
     # Gates the `specter.outbox_relay` beat task. When false (default) the task
     # no-ops so an operator must explicitly opt a deployment in. The relay
     # claims a batch of pending outbox events and "delivers" them via the
@@ -119,6 +119,15 @@ class Settings(BaseSettings):
     # per beat tick.
     OUTBOX_RELAY_ENABLED: bool = Field(default=False)
     OUTBOX_RELAY_BATCH_LIMIT: int = Field(default=50)
+    # Retry/backoff knobs (4-B3). First failed attempt schedules a retry at the
+    # base delay after the failure, doubling each attempt up to the max delay.
+    # Jitter is a one-sided half-range: each event gets a stable deterministic
+    # jitter in [-jitter, +jitter] so a retrying batch re-collides evenly rather
+    # than stampeding. Terminal failures (TerminalDeliveryError or hitting
+    # max_attempts) ignore these knobs and dead-letter instead.
+    OUTBOX_RELAY_RETRY_BASE_DELAY_SECONDS: float = Field(default=5.0)
+    OUTBOX_RELAY_RETRY_MAX_DELAY_SECONDS: float = Field(default=300.0)
+    OUTBOX_RELAY_RETRY_JITTER_SECONDS: float = Field(default=5.0)
 
     @property
     def is_local(self) -> bool:

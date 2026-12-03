@@ -30,6 +30,7 @@ from app.application.ai_reporter_service import AIReporterService
 from app.application.analyzer_service import AnalyzerService
 from app.application.asset_service import AssetService
 from app.application.attack_path_service import AttackPathService
+from app.application.auth_service import CreateAccessTokenFn as AccessTokenFn
 from app.application.auth_service import (
     LoginService,
     LogoutAllService,
@@ -67,9 +68,12 @@ from app.core.config import Settings, get_settings
 from app.domain.entities import OrganizationMember, ProjectMember, User
 from app.domain.exceptions import (
     AutonomousRunNotFoundError,
+    FindingNotFoundError,
     InsufficientPermissionError,
     NotAProjectMemberError,
     PlannedActionNotFoundError,
+    WorkflowExecutionNotFoundError,
+    WorkflowStepNotFoundError,
 )
 from app.domain.value_objects import (
     ORGANIZATION_ADMIN_ROLES,
@@ -285,6 +289,21 @@ def get_register_service(
     return RegisterUserService(user_repo, hash_password)
 
 
+def _make_access_token_factory(settings: Settings) -> AccessTokenFn:
+    """Build the `create_access_token` seam bound to this request's settings.
+
+    A named factory rather than a lambda: it keeps the injected callable's
+    `(user_id, token_version)` signature explicit for mypy, and keeps
+    `token_version` flowing from the user row so a token minted after a
+    logout-all bump is valid while pre-bump tokens are not.
+    """
+
+    def _factory(user_id: UUID, token_version: int = 0) -> str:
+        return create_access_token(user_id, settings, token_version=token_version)
+
+    return _factory
+
+
 def get_login_service(
     user_repo: SqlAlchemyUserRepository = Depends(get_user_repository),
     session_repo: SqlAlchemySessionRepository = Depends(get_session_repository),
@@ -294,7 +313,7 @@ def get_login_service(
         user_repository=user_repo,
         session_repository=session_repo,
         verify_password=verify_password,
-        create_access_token=lambda uid: create_access_token(uid, settings),
+        create_access_token=_make_access_token_factory(settings),
         generate_refresh_token=generate_refresh_token,
         hash_refresh_token=hash_refresh_token,
     )
@@ -308,7 +327,7 @@ def get_refresh_service(
     return RefreshTokenService(
         user_repository=user_repo,
         session_repository=session_repo,
-        create_access_token=lambda uid: create_access_token(uid, settings),
+        create_access_token=_make_access_token_factory(settings),
         generate_refresh_token=generate_refresh_token,
         hash_refresh_token=hash_refresh_token,
     )
@@ -322,8 +341,11 @@ def get_logout_service(
 
 def get_logout_all_service(
     session_repo: SqlAlchemySessionRepository = Depends(get_session_repository),
+    user_repo: SqlAlchemyUserRepository = Depends(get_user_repository),
 ) -> LogoutAllService:
-    return LogoutAllService(session_repo)
+    # H1: the user repository is required so logout-all also bumps
+    # users.token_version, invalidating already-issued access tokens.
+    return LogoutAllService(session_repo, user_repo)
 
 
 def get_organization_service(
@@ -660,22 +682,23 @@ def get_executive_intelligence_service(
 
 
 # --- Workflow Suggestion Service (Milestone 5) --------------------------------
-
-
-def get_workflow_suggestion_service() -> object:
-    """
-    Wire the WorkflowSuggestionService with plugin registry and repos.
-    Uses lazy imports to avoid circular dependency issues.
-    """
-    import app.plugins.builtin  # noqa: F401 - side-effect import
-    from app.application.workflow_suggestion_service import WorkflowSuggestionService
-
-    return WorkflowSuggestionService(
-        plugin_registry=plugin_registry,
-        finding_repo=SqlAlchemyFindingRepository(None),  # type: ignore[arg-type]
-        asset_repo=SqlAlchemyAssetRepository(None),  # type: ignore[arg-type]
-        planned_action_repo=SqlAlchemyPlannedActionRepository(None),  # type: ignore[arg-type]
-    )
+#
+# H1: the `get_workflow_suggestion_service` provider that used to live here was
+# REMOVED. It was referenced by no router, and it constructed three
+# repositories with `session=None`:
+#
+#     finding_repo=SqlAlchemyFindingRepository(None),
+#
+# `WorkflowSuggestionService.recommend_workflows` immediately calls
+# `finding_repo.list_for_project(...)` / `asset_repo.list_for_project(...)`,
+# so wiring this provider would have raised
+# `AttributeError: 'NoneType' object has no attribute 'execute'` on the first
+# request — a latent 500 hidden behind dead code.
+#
+# `app/application/workflow_suggestion_service.py` is intentionally KEPT: it is
+# a pure application-layer component with no HTTP surface. If it is ever wired
+# to the API, give it a real request-scoped session via `Depends(get_db_session)`
+# rather than reproducing the `None` construction.
 
 
 # --- Tier 3: authentication + RBAC --------------------------------------------
@@ -716,6 +739,16 @@ async def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found or inactive.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    # H1: reject tokens minted before a logout-all bumped token_version, so
+    # "log out all devices" terminates live access tokens, not just refresh
+    # tokens. Compared against the row already loaded above, so no extra query.
+    if payload.ver != user.token_version:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Access token has been revoked.",
             headers={"WWW-Authenticate": "Bearer"},
         )
     return user
@@ -1128,6 +1161,172 @@ def require_finding_edit_permission() -> (
         return await _check_scan_launch_permission(
             finding.project_id, current_user, project_service, org_service
         )
+
+    return _checker
+
+
+# --- H1: resource-first authorization for workflow / evidence resources ------
+#
+# `require_project_role` binds `project_id` from the route PATH. Routes keyed
+# by a workflow/step/execution/evidence id have no such path segment, so
+# FastAPI resolves `project_id` as a *query* parameter there — meaning the
+# caller, not the resource, decides which project the membership check runs
+# against. That is a cross-project IDOR: a member of any project can read,
+# mutate or delete another project's workflow by passing `?project_id=<their
+# own project>`.
+#
+# The dependencies below are resource-first: load the addressed resource,
+# derive its owning project from the resource itself, and only then check
+# membership. A caller-supplied `project_id` is never consulted.
+
+
+def require_project_role_for_workflow(
+    *allowed_roles: ProjectRole,
+) -> Callable[..., Awaitable[ProjectMember]]:
+    """For routes keyed by `{workflow_id}` alone (get/update/delete/activate/
+    archive/steps/executions). Derives the owning project from the workflow."""
+
+    async def _checker(
+        workflow_id: UUID,
+        current_user: User = Depends(get_current_user),
+        workflow_service: WorkflowService = Depends(get_workflow_service),
+        project_service: ProjectService = Depends(get_project_service),
+    ) -> ProjectMember:
+        workflow = await workflow_service.get(workflow_id)
+        member = await project_service.require_member(workflow.project_id, current_user.id)
+        if allowed_roles and member.role not in allowed_roles:
+            raise InsufficientPermissionError(tuple(r.value for r in allowed_roles))
+        return member
+
+    return _checker
+
+
+def require_project_role_for_workflow_step(
+    *allowed_roles: ProjectRole,
+) -> Callable[..., Awaitable[ProjectMember]]:
+    """For routes keyed by `{step_id}` alone.
+
+    A step is authorized through its PARENT workflow (never independently):
+    step -> workflow -> project. This mirrors `require_project_role_for_action`
+    for autonomous actions.
+    """
+
+    async def _checker(
+        step_id: UUID,
+        current_user: User = Depends(get_current_user),
+        step_repo: SqlAlchemyWorkflowStepRepository = Depends(get_workflow_step_repository),
+        workflow_service: WorkflowService = Depends(get_workflow_service),
+        project_service: ProjectService = Depends(get_project_service),
+    ) -> ProjectMember:
+        step = await step_repo.get(step_id)
+        if step is None:
+            raise WorkflowStepNotFoundError(step_id)
+        workflow = await workflow_service.get(step.workflow_id)
+        member = await project_service.require_member(workflow.project_id, current_user.id)
+        if allowed_roles and member.role not in allowed_roles:
+            raise InsufficientPermissionError(tuple(r.value for r in allowed_roles))
+        return member
+
+    return _checker
+
+
+def require_project_role_for_workflow_execution(
+    *allowed_roles: ProjectRole,
+) -> Callable[..., Awaitable[ProjectMember]]:
+    """For routes keyed by `{execution_id}` alone (view/cancel an execution).
+
+    The execution carries a denormalized `project_id`; the parent workflow is
+    authoritative, so verify the two agree (defense in depth) before
+    authorizing against the workflow's project.
+    """
+
+    async def _checker(
+        execution_id: UUID,
+        current_user: User = Depends(get_current_user),
+        workflow_service: WorkflowService = Depends(get_workflow_service),
+        project_service: ProjectService = Depends(get_project_service),
+    ) -> ProjectMember:
+        execution = await workflow_service.get_execution(execution_id)
+        workflow = await workflow_service.get(execution.workflow_id)
+        if execution.project_id != workflow.project_id:
+            raise WorkflowExecutionNotFoundError(execution_id)
+        member = await project_service.require_member(workflow.project_id, current_user.id)
+        if allowed_roles and member.role not in allowed_roles:
+            raise InsufficientPermissionError(tuple(r.value for r in allowed_roles))
+        return member
+
+    return _checker
+
+
+def require_evidence_view_permission() -> Callable[..., Awaitable[ProjectMember]]:
+    """For routes keyed by `{evidence_id}` alone (metadata + content download).
+
+    H1 — previously these routes used `require_finding_view_permission()`,
+    which binds `finding_id` as a *query* parameter. The caller therefore
+    chose which finding's project gated access to an evidence record they
+    could otherwise name directly, leaking another project's evidence
+    content and metadata.
+
+    Evidence is authorized through its authoritative chain instead:
+    evidence -> finding -> project.
+    """
+
+    async def _checker(
+        evidence_id: UUID,
+        current_user: User = Depends(get_current_user),
+        evidence_service: EvidenceService = Depends(get_evidence_service),
+        finding_service: FindingService = Depends(get_finding_service),
+        project_service: ProjectService = Depends(get_project_service),
+    ) -> ProjectMember:
+        evidence = await evidence_service.get(evidence_id)
+        finding = await finding_service.get(evidence.finding_id)
+        return await project_service.require_member(finding.project_id, current_user.id)
+
+    return _checker
+
+
+def require_risk_score_view_permission() -> Callable[..., Awaitable[ProjectMember]]:
+    """H3 — for `GET /ai/risk-scores/{score_id}`.
+
+    That route previously declared only `get_current_user`, so ANY
+    authenticated user could read ANY project's risk score from its UUID
+    alone — disclosing `base_score`, `effective_score` and `ai_rationale`
+    (verified live in the H2 investigation).
+
+    It is keyed by `{score_id}`, which carries no project segment, so
+    `require_project_role` cannot apply and a caller-supplied project must
+    never be trusted. The chain is resolved from stored rows instead:
+
+        score_id -> RiskScore -> score.finding_id -> Finding -> finding.project_id
+
+    `risk_scores.finding_id` is a NOT NULL FK to `findings.id`
+    (`ondelete="CASCADE"`), so the finding is the score's authoritative
+    owner and its `project_id` is the project the caller must belong to.
+
+    The score is loaded through `RiskEngineService.get_risk_score`, which is
+    the same call the handler makes, so a missing score keeps its existing
+    `RiskScoreNotFoundError` -> 404 behaviour rather than introducing a
+    parallel not-found path. Three queries, each necessary: score, finding,
+    membership. `get_finding_repository` is used rather than
+    `get_finding_service` because the latter builds an `AssetRepository` and
+    a `GraphService` that this check never touches.
+    """
+
+    async def _checker(
+        score_id: UUID,
+        current_user: User = Depends(get_current_user),
+        risk_engine: RiskEngineService = Depends(get_risk_engine_service),
+        finding_repo: SqlAlchemyFindingRepository = Depends(get_finding_repository),
+        project_service: ProjectService = Depends(get_project_service),
+    ) -> ProjectMember:
+        score = await risk_engine.get_risk_score(score_id)
+        finding = await finding_repo.get(score.finding_id)
+        if finding is None:
+            # Defence in depth: the FK is CASCADE, so this should be
+            # unreachable. Reported as not-found rather than falling through
+            # to a membership check against an unknown project.
+            raise FindingNotFoundError(score.finding_id)
+        return await project_service.require_member(finding.project_id, current_user.id)
 
     return _checker
 

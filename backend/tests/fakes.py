@@ -530,6 +530,16 @@ class FakeFindingRepository:
     async def add(self, finding: Finding) -> None:
         self._findings[finding.id] = finding
 
+    async def add_or_get_by_dedup(self, finding: Finding) -> tuple[Finding, bool]:
+        """Mirrors the SQL repository: a non-empty dedup_key returns the
+        canonical existing finding; an empty key always inserts."""
+        if finding.dedup_key:
+            existing = await self.get_by_dedup_key(finding.project_id, finding.dedup_key)
+            if existing is not None:
+                return existing, False
+        self._findings[finding.id] = finding
+        return finding, True
+
     async def get(self, finding_id: UUID) -> Finding | None:
         return self._findings.get(finding_id)
 

@@ -144,6 +144,21 @@ class ProjectService:
         return await self._projects.list_members(project_id)
 
     async def require_member(self, project_id: UUID, user_id: UUID) -> ProjectMember:
+        """H1 — distinguish "does not exist" from "you are not a member".
+
+        Previously a nonexistent project id produced `NotAProjectMemberError`
+        (403) — the same answer as a project the caller genuinely cannot see.
+        That collapses "no such project" and "forbidden" into one response,
+        so a caller could not tell a wrong id from a real boundary, and the
+        boundary itself was unfalsifiable to audit.
+
+        Loading the project first lets a nonexistent id be reported as 404 and
+        preserves the 403 for every project that *does* exist, so existing
+        denial behaviour is unchanged. The membership lookup is unchanged.
+        """
+        project = await self._projects.get_by_id(project_id)
+        if project is None:
+            raise ProjectNotFoundError(project_id)
         member = await self._projects.get_member(project_id, user_id)
         if member is None:
             raise NotAProjectMemberError(project_id)

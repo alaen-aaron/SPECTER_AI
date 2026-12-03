@@ -76,7 +76,7 @@ class EventOutboxModel(Base):
         String(5), nullable=False, default="1.0", server_default="1.0"
     )
     available_after: Mapped[datetime] = mapped_column(
-        server_default=func.now(), default=func.now, nullable=False
+        server_default=func.now(), nullable=False
     )
     status: Mapped[str] = mapped_column(
         String(20), nullable=False, default="pending", server_default="pending"
