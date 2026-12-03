@@ -27,16 +27,18 @@ class ExecutorSettings(BaseSettings):
     # Hardened image that plugins run inside (built from Dockerfile.plugins).
     PLUGIN_IMAGE: str = "specter-plugins:local"
 
+    # Executor image used for the temporary NET_ADMIN-only policy helper.
+    POLICY_HELPER_IMAGE: str = "specter-executor:local"
+
     # Default resource limits applied to every ephemeral plugin container.
     DEFAULT_CPU_LIMIT: float = 1.0
     DEFAULT_MEMORY_LIMIT: str = "512m"
     DEFAULT_TIMEOUT_SECONDS: int = 120
     MAX_TIMEOUT_SECONDS: int = 600
 
-    # "target-only": plugin container egress is restricted (iptables, installed
-    # into the container's network namespace per task) to the declared target
-    # addresses and nothing else. "none": no egress restriction — DEV ONLY,
-    # never use in a real deployment.
+    # "target-only": plugin egress is restricted by a short-lived helper with
+    # NET_ADMIN scoped to the plugin network namespace. "none": no egress
+    # restriction — DEV ONLY, never use in a real deployment.
     NETWORK_POLICY: str = "target-only"
 
     # Writable scratch inside the read-only-rootfs plugin container.

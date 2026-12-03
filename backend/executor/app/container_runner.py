@@ -22,9 +22,11 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import tarfile
 import time
 from typing import Any
+from uuid import uuid4
 
 import docker
 import structlog
@@ -34,8 +36,8 @@ from app.models import ArtifactFile, ExecuteRequest, ExecuteResponse
 from app.network_policy import (
     NetworkPolicy,
     NetworkPolicyError,
-    apply_target_only_policy,
     expand_target_addresses,
+    target_only_rule_commands,
 )
 
 logger = structlog.get_logger(__name__)
@@ -44,6 +46,19 @@ logger = structlog.get_logger(__name__)
 # runs it directly, so plugin arguments are never shell-interpreted). stdout
 # and stderr are captured via Docker's log driver and demuxed per-stream.
 _NON_ROOT_USER = "10001:10001"
+_POLICY_INSTALLER = """
+import json
+import os
+import subprocess
+import sys
+
+for command in json.loads(os.environ["SPECTER_RULE_COMMANDS"]):
+    result = subprocess.run(command, capture_output=True, text=True, timeout=15)
+    if result.returncode:
+        print(result.stderr.strip() or f"iptables exited with {result.returncode}", file=sys.stderr)
+        raise SystemExit(result.returncode)
+"""
+_COMMAND_GATE = 'while [ ! -e /tmp/.specter-policy-ready ]; do sleep 0.05; done; exec "$@"'
 
 
 class ImageUnavailableError(RuntimeError):
@@ -79,7 +94,7 @@ class ContainerRunner:
 
             container = self._client.containers.create(
                 image=request.image,
-                command=request.command,
+                command=["/bin/sh", "-c", _COMMAND_GATE, "specter-command-gate", *request.command],
                 name=container_name,
                 network=network_name,
                 user=_NON_ROOT_USER,
@@ -125,6 +140,13 @@ class ContainerRunner:
                     request, started, status="error", error=str(exc), container_id=container_id
                 )
 
+            gate_result = container.exec_run(
+                ["/bin/sh", "-c", "touch /tmp/.specter-policy-ready"],
+                user="0:0",
+            )
+            if gate_result.exit_code != 0:
+                raise NetworkPolicyError("failed to release the plugin command gate")
+
             exit_code, timed_out = self._wait_for_exit(container, request.timeout_seconds)
             stdout, stderr, artifacts = self._collect_results(container, request)
 
@@ -160,9 +182,7 @@ class ContainerRunner:
                 error=str(exc),
                 error_type=type(exc).__name__,
             )
-            return self._response(
-                request, started, status="error", error=f"executor error: {exc}"
-            )
+            return self._response(request, started, status="error", error=f"executor error: {exc}")
         finally:
             self._cleanup(container, network, execution_id)
 
@@ -177,41 +197,57 @@ class ContainerRunner:
                 "Build it first: docker compose build plugins-image"
             ) from None
 
-    def _apply_network_policy(
-        self, container: Any, request: ExecuteRequest
-    ) -> NetworkPolicy:
+    def _apply_network_policy(self, container: Any, request: ExecuteRequest) -> NetworkPolicy:
         if self._settings.NETWORK_POLICY == "none":
             return NetworkPolicy(policy="none")
 
         allowed = expand_target_addresses(request.targets)
-        container.reload()
-        pid = int(container.attrs["State"]["Pid"])
-
-        if pid == 0:
-            # The container already exited before the policy could be
-            # installed (an instant command that outran the pause). There is
-            # nothing left to constrain; skip enforcement and let the caller
-            # collect the finished run's output.
-            logger.warning(
-                "executor_container_exited_before_policy",
-                execution_id=request.execution_id,
-            )
-            return NetworkPolicy(policy="exited-before-policy")
-
-        # Pause the container so the plugin can't start doing I/O before the
-        # policy is in place (closes the start→policy race). Best effort: if
-        # pause is unsupported, the rules are still installed immediately.
+        commands = target_only_rule_commands(allowed)
+        helper = None
         try:
-            container.pause()
-            try:
-                return apply_target_only_policy(pid, allowed)
-            finally:
-                container.unpause()
+            helper = self._client.containers.create(
+                image=self._settings.POLICY_HELPER_IMAGE,
+                command=["python", "-c", _POLICY_INSTALLER],
+                name=f"specter-netpol-{uuid4().hex[:12]}",
+                network_mode=f"container:{container.id}",
+                user="0:0",
+                read_only=True,
+                cap_drop=["ALL"],
+                cap_add=["NET_ADMIN"],
+                mem_limit="64m",
+                nano_cpus=100_000_000,
+                pids_limit=8,
+                environment={"SPECTER_RULE_COMMANDS": json.dumps(commands)},
+                labels={
+                    "specter.service": "specter-executor-policy",
+                    "specter.execution_id": request.execution_id,
+                },
+            )
+            helper.start()
+            result = helper.wait(timeout=30)
+            output = helper.logs(stdout=True, stderr=True).decode("utf-8", "replace").strip()
+            exit_code = int(result.get("StatusCode", 1))
+            if exit_code != 0:
+                detail = output or f"policy helper exited with status {exit_code}"
+                raise NetworkPolicyError(f"failed to install target-only policy: {detail}")
         except NetworkPolicyError:
             raise
         except Exception as exc:  # noqa: BLE001 - policy still gets applied
-            logger.warning("executor_pause_unavailable", error=str(exc))
-            return apply_target_only_policy(pid, allowed)
+            raise NetworkPolicyError(f"failed to install target-only policy: {exc}") from exc
+        finally:
+            if helper is not None:
+                with contextlib.suppress(
+                    Exception
+                ):  # noqa: BLE001 - already auto-stopped or removed
+                    helper.remove(force=True)
+
+        applied = [" ".join(command[2:]) for command in commands]
+        return NetworkPolicy(
+            policy="target-only",
+            allowed_addresses=tuple(allowed),
+            rules_applied=len(commands),
+            details={"rules": applied},
+        )
 
     def _wait_for_exit(self, container: Any, timeout_seconds: int) -> tuple[int | None, bool]:
         try:

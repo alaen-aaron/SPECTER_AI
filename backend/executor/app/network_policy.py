@@ -2,8 +2,9 @@
 Target-only network policy enforcement (SRS §7.3).
 
 Each plugin container runs on its own ephemeral Docker bridge network,
-and its egress is restricted by installing iptables rules *inside the
-container's own network namespace* via `nsenter`. Only the declared
+and its egress is restricted by a short-lived helper container which
+shares only the plugin container's network namespace. The helper installs
+iptables rules there, with `NET_ADMIN` scoped to that namespace. Only the declared
 target addresses (plus loopback, Docker's embedded DNS, and established
 connection return traffic) are permitted; everything else is dropped.
 
@@ -13,17 +14,16 @@ container unrestricted egress, because the container's OUTPUT chain
 defaults to DROP. If the rules cannot be installed, the executor fails
 closed (the command is never run with unrestricted network access).
 
-The executor container must run with `pid: host` (so it can see the
-plugin container's host PID and `nsenter` into its namespace) and carry
-`NET_ADMIN`/`NET_RAW`/`SYS_ADMIN` capabilities. The plugin containers
-themselves get none of those.
+The executor itself does not join the host PID namespace or need elevated
+Linux capabilities. The plugin containers get no capabilities; the
+temporary helper gets only `NET_ADMIN`, no Docker socket, and no additional
+network attachment.
 """
 
 from __future__ import annotations
 
 import ipaddress
 import socket
-import subprocess
 from dataclasses import dataclass, field
 
 _DOCKER_EMBEDDED_DNS = "127.0.0.11"
@@ -82,43 +82,17 @@ def expand_target_addresses(targets: list[str]) -> list[str]:
     return allowed
 
 
-def apply_target_only_policy(container_pid: int, allowed_addresses: list[str]) -> NetworkPolicy:
-    """
-    Install target-only OUTPUT rules into the plugin container's network
-    namespace. Raises `NetworkPolicyError` if any rule cannot be applied —
-    the caller must then refuse to run the command (fail closed).
-
-    Rule order is load-bearing: accept loopback, established/related
-    return traffic, and Docker's embedded DNS first; then the declared
-    targets; and finally an unconditional DROP as default-deny.
-    """
-    rules: list[tuple[str, str]] = [
-        ("OUTPUT", "-o lo -j ACCEPT"),
-        ("OUTPUT", "-m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT"),
-        ("OUTPUT", f"-d {_DOCKER_EMBEDDED_DNS} -p udp --dport 53 -j ACCEPT"),
-        ("OUTPUT", f"-d {_DOCKER_EMBEDDED_DNS} -p tcp --dport 53 -j ACCEPT"),
+def target_only_rule_commands(allowed_addresses: list[str]) -> list[list[str]]:
+    """Return argv-only iptables commands for the target-only OUTPUT policy."""
+    rules: list[tuple[str, list[str]]] = [
+        ("OUTPUT", ["-o", "lo", "-j", "ACCEPT"]),
+        (
+            "OUTPUT",
+            ["-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"],
+        ),
+        ("OUTPUT", ["-d", _DOCKER_EMBEDDED_DNS, "-p", "udp", "--dport", "53", "-j", "ACCEPT"]),
+        ("OUTPUT", ["-d", _DOCKER_EMBEDDED_DNS, "-p", "tcp", "--dport", "53", "-j", "ACCEPT"]),
     ]
-    for address in allowed_addresses:
-        rules.append(("OUTPUT", f"-d {address} -j ACCEPT"))
-    rules.append(("OUTPUT", "-j DROP"))
-
-    applied: list[str] = []
-    for chain, rule in rules:
-        result = subprocess.run(
-            ["nsenter", "-t", str(container_pid), "-n", "iptables", "-A", chain, *rule.split()],
-            capture_output=True,
-            text=True,
-            timeout=15,
-        )
-        if result.returncode != 0:
-            raise NetworkPolicyError(
-                f"failed to install network policy rule '{chain} {rule}': {result.stderr.strip()}"
-            )
-        applied.append(f"{chain} {rule}")
-
-    return NetworkPolicy(
-        policy="target-only",
-        allowed_addresses=tuple(allowed_addresses),
-        rules_applied=len(applied),
-        details={"rules": applied},
-    )
+    rules.extend(("OUTPUT", ["-d", address, "-j", "ACCEPT"]) for address in allowed_addresses)
+    rules.append(("OUTPUT", ["-j", "DROP"]))
+    return [["iptables", "-A", chain, *args] for chain, args in rules]
