@@ -59,14 +59,18 @@ async def client() -> AsyncIterator[AsyncClient]:
         user_repository=user_repo,
         session_repository=session_repo,
         verify_password=verify_password,
-        create_access_token=lambda uid: create_access_token(uid, settings),
+        create_access_token=(
+            lambda uid, ver=0: create_access_token(uid, settings, token_version=ver)
+        ),
         generate_refresh_token=generate_refresh_token,
         hash_refresh_token=hash_refresh_token,
     )
     app.dependency_overrides[get_refresh_service] = lambda: RefreshTokenService(
         user_repository=user_repo,
         session_repository=session_repo,
-        create_access_token=lambda uid: create_access_token(uid, settings),
+        create_access_token=(
+            lambda uid, ver=0: create_access_token(uid, settings, token_version=ver)
+        ),
         generate_refresh_token=generate_refresh_token,
         hash_refresh_token=hash_refresh_token,
     )

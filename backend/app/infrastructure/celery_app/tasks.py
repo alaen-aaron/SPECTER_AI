@@ -351,6 +351,7 @@ async def _tick_schedules() -> None:
     from app.core.config import get_settings
     from app.domain.entities import AuditLogEntry
     from app.domain.exceptions import (
+        WorkflowEmptyError,
         WorkflowNotExecutableError,
         WorkflowNotFoundError,
     )
@@ -462,9 +463,13 @@ async def _tick_schedules() -> None:
                         )
                     )
                     await session.commit()
-                except (WorkflowNotExecutableError, WorkflowNotFoundError) as exc:
-                    # Archived/deleted workflow — never re-fire. Permanently
-                    # disable the schedule and say why.
+                except (
+                    WorkflowEmptyError,
+                    WorkflowNotExecutableError,
+                    WorkflowNotFoundError,
+                ) as exc:
+                    # Archived/deleted/empty workflow — never re-fire.
+                    # Permanently disable the schedule and say why.
                     schedule.is_active = False
                     schedule.next_run_at = None
                     schedule.updated_at = now
@@ -486,7 +491,7 @@ async def _tick_schedules() -> None:
                         )
                     )
                     await session.commit()
-                except Exception:
+                except Exception as exc:
                     # Unexpected failure — rollback keeps the schedule due so
                     # the next tick re-fires it. Best-effort audit of the miss.
                     await session.rollback()
@@ -510,6 +515,9 @@ async def _tick_schedules() -> None:
                         "schedule_fire_failed",
                         schedule_id=str(schedule.id),
                         workflow_id=str(schedule.workflow_id),
+                        error=str(exc),
+                        error_type=type(exc).__name__,
+                        exc_info=True,
                     )
     finally:
         await engine.dispose()
@@ -566,7 +574,7 @@ async def _fire_campaign_schedule(
                 args=[str(result.run_id)],
                 task_id=str(result.run_id),
             )
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
         # Unexpected failure — the claim + fire die with this transaction,
         # leaving the schedule due for the next tick (at-least-once, never
         # wedged). Best-effort audit of the miss.
@@ -591,6 +599,9 @@ async def _fire_campaign_schedule(
             "campaign_fire_failed",
             schedule_id=str(schedule.id),  # type: ignore[attr-defined]
             project_id=str(schedule.project_id),  # type: ignore[attr-defined]
+            error=str(exc),
+            error_type=type(exc).__name__,
+            exc_info=True,
         )
 
 
@@ -973,13 +984,15 @@ async def _recover_stale_autonomous_runs() -> None:
 
 @celery_app.task(name="specter.outbox_relay")
 def outbox_relay_task() -> None:
-    """M7.5 Phase 4-B2 — outbox relay (Celery Beat, §13-e).
-    
+    """M7.5 Phase 4-B2/B3 — outbox relay (Celery Beat, §13-e, §13-f).
+
     Called every 30 seconds by the ``outbox-relay`` beat entry, which is
     only compiled into the schedule when ``OUTBOX_RELAY_ENABLED`` is set
     (see ``celery_app/app.py``). The task itself is harmless to invoke
     at any time: it runs one pass of the §13 claim loop and is safe when
-    the relay is off (an empty loop is a no-op).
+    the relay is off (an empty loop is a no-op). The 4-B3 relay adds
+    deterministic retry/backoff with terminal dead-lettering and publishes
+    outbox gauges after each pass.
     """
     asyncio.run(_run_outbox_relay())
 
@@ -993,7 +1006,8 @@ async def _run_outbox_relay() -> None:
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
     from app.core.config import get_settings
-    from app.infrastructure.event.relay import run_outbox_relay
+    from app.infrastructure.event.delivery import LoggingDeliveryAdapter
+    from app.infrastructure.event.relay import RetryPolicy, run_outbox_relay
 
     settings = get_settings()
     engine = create_async_engine(str(settings.DATABASE_URL))
@@ -1004,6 +1018,12 @@ async def _run_outbox_relay() -> None:
             session_factory=session_factory,
             now=datetime.now(UTC),
             limit=settings.OUTBOX_RELAY_BATCH_LIMIT,
+            retry_policy=RetryPolicy(
+                base_delay_seconds=settings.OUTBOX_RELAY_RETRY_BASE_DELAY_SECONDS,
+                max_delay_seconds=settings.OUTBOX_RELAY_RETRY_MAX_DELAY_SECONDS,
+                jitter_seconds=settings.OUTBOX_RELAY_RETRY_JITTER_SECONDS,
+            ),
+            adapter=LoggingDeliveryAdapter(),
         )
     finally:
         await engine.dispose()

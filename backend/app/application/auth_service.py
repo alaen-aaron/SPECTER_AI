@@ -30,7 +30,7 @@ REFRESH_TOKEN_TTL_DAYS = 30
 
 HashPasswordFn = Callable[[str], str]
 VerifyPasswordFn = Callable[[str, str], bool]
-CreateAccessTokenFn = Callable[[UUID], str]
+CreateAccessTokenFn = Callable[[UUID, int], str]
 GenerateRefreshTokenFn = Callable[[], str]
 HashRefreshTokenFn = Callable[[str], str]
 
@@ -124,7 +124,7 @@ class LoginService:
         )
         await self._sessions.add(session)
 
-        access_token = self._create_access_token(user.id)
+        access_token = self._create_access_token(user.id, user.token_version)
         return LoginResult(user=user, access_token=access_token, refresh_token=refresh_token)
 
 
@@ -177,7 +177,7 @@ class RefreshTokenService:
         )
         await self._sessions.add(new_session)
 
-        access_token = self._create_access_token(user.id)
+        access_token = self._create_access_token(user.id, user.token_version)
         return RefreshResult(user=user, access_token=access_token, refresh_token=new_refresh_token)
 
 
@@ -198,10 +198,29 @@ class LogoutService:
 
 
 class LogoutAllService:
-    """Revokes every session for a user ("log out all devices", SRS §16.1)."""
+    """Revokes every session for a user ("log out all devices", SRS §16.1).
 
-    def __init__(self, session_repository: SessionRepository) -> None:
+    H1 — revoking the hashed refresh tokens alone left every already-issued
+    access token usable for the remainder of its TTL, so "log out all
+    devices" did not actually terminate an authenticated session. Bumping
+    `users.token_version` invalidates all of the user's access tokens at once:
+    each token carries the version it was minted with, and `get_current_user`
+    rejects a token whose version no longer matches the stored one.
+
+    Both effects are required — bumping without revoking would leave refresh
+    tokens able to mint fresh access tokens, and revoking without bumping
+    would leave live access tokens working.
+    """
+
+    def __init__(
+        self,
+        session_repository: SessionRepository,
+        user_repository: UserRepository | None = None,
+    ) -> None:
         self._sessions = session_repository
+        self._users = user_repository
 
     async def execute(self, user_id: UUID) -> None:
         await self._sessions.revoke_all_for_user(user_id)
+        if self._users is not None:
+            await self._users.bump_token_version(user_id)

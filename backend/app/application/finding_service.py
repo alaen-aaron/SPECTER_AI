@@ -70,6 +70,14 @@ class FindingService:
         cvss_score: float | None = None,
         dedup_key: str = "",
     ) -> Finding:
+        """Create a finding, deduplicating on an explicit `dedup_key`.
+
+        H1 — when `dedup_key` is non-empty and this project already has a
+        finding under that key, the canonical existing finding is returned
+        unchanged instead of raising a unique-violation (previously an
+        unhandled HTTP 500). An empty `dedup_key` never deduplicates: it means
+        "a distinct finding".
+        """
         now = datetime.now(UTC)
         finding = Finding(
             id=uuid4(),
@@ -82,10 +90,13 @@ class FindingService:
             dedup_key=dedup_key,
             created_at=now,
         )
-        await self._findings.add(finding)
+        stored, created = await self._findings.add_or_get_by_dedup(finding)
+        if not created:
+            # Canonical row already existed — do not re-project or re-touch it.
+            return stored
         if self._graph is not None:
-            await self._project_findings_to_graph(project_id, [finding])
-        return finding
+            await self._project_findings_to_graph(project_id, [stored])
+        return stored
 
     async def create_from_tool_result(
         self,

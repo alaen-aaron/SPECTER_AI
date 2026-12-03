@@ -15,6 +15,9 @@ from app.api.v1.deps import (
     get_current_user,
     get_workflow_service,
     require_project_role,
+    require_project_role_for_workflow,
+    require_project_role_for_workflow_execution,
+    require_project_role_for_workflow_step,
     require_workflow_execution_permission,
     require_workflow_execution_permission_for_execution,
 )
@@ -88,7 +91,7 @@ async def list_workflows(
 )
 async def get_workflow(
     workflow_id: UUID,
-    _member: ProjectMember = Depends(require_project_role()),
+    _member: ProjectMember = Depends(require_project_role_for_workflow()),
     service: WorkflowService = Depends(get_workflow_service),
 ) -> Workflow:
     return await service.get(workflow_id)
@@ -102,7 +105,7 @@ async def get_workflow(
 async def update_workflow(
     workflow_id: UUID,
     body: UpdateWorkflowRequest,
-    _member: ProjectMember = Depends(require_project_role()),
+    _member: ProjectMember = Depends(require_project_role_for_workflow()),
     service: WorkflowService = Depends(get_workflow_service),
 ) -> Workflow:
     return await service.update(
@@ -120,7 +123,7 @@ async def update_workflow(
 )
 async def delete_workflow(
     workflow_id: UUID,
-    _member: ProjectMember = Depends(require_project_role()),
+    _member: ProjectMember = Depends(require_project_role_for_workflow()),
     service: WorkflowService = Depends(get_workflow_service),
 ) -> None:
     await service.delete(workflow_id)
@@ -133,7 +136,7 @@ async def delete_workflow(
 )
 async def activate_workflow(
     workflow_id: UUID,
-    _member: ProjectMember = Depends(require_project_role()),
+    _member: ProjectMember = Depends(require_project_role_for_workflow()),
     service: WorkflowService = Depends(get_workflow_service),
 ) -> Workflow:
     return await service.activate(workflow_id)
@@ -146,7 +149,7 @@ async def activate_workflow(
 )
 async def archive_workflow(
     workflow_id: UUID,
-    _member: ProjectMember = Depends(require_project_role()),
+    _member: ProjectMember = Depends(require_project_role_for_workflow()),
     service: WorkflowService = Depends(get_workflow_service),
 ) -> Workflow:
     return await service.archive(workflow_id)
@@ -164,7 +167,7 @@ async def archive_workflow(
 async def add_step(
     workflow_id: UUID,
     body: CreateWorkflowStepRequest,
-    _member: ProjectMember = Depends(require_project_role()),
+    _member: ProjectMember = Depends(require_project_role_for_workflow()),
     service: WorkflowService = Depends(get_workflow_service),
 ) -> WorkflowStep:
     return await service.add_step(
@@ -187,7 +190,7 @@ async def add_step(
 )
 async def list_steps(
     workflow_id: UUID,
-    _member: ProjectMember = Depends(require_project_role()),
+    _member: ProjectMember = Depends(require_project_role_for_workflow()),
     service: WorkflowService = Depends(get_workflow_service),
 ) -> WorkflowStepListResponse:
     steps = await service.list_steps(workflow_id)
@@ -202,7 +205,7 @@ async def list_steps(
 async def update_step(
     step_id: UUID,
     body: UpdateWorkflowStepRequest,
-    _member: ProjectMember = Depends(require_project_role()),
+    _member: ProjectMember = Depends(require_project_role_for_workflow_step()),
     service: WorkflowService = Depends(get_workflow_service),
 ) -> WorkflowStep:
     return await service.update_step(
@@ -226,7 +229,7 @@ async def update_step(
 )
 async def delete_step(
     step_id: UUID,
-    _member: ProjectMember = Depends(require_project_role()),
+    _member: ProjectMember = Depends(require_project_role_for_workflow_step()),
     service: WorkflowService = Depends(get_workflow_service),
 ) -> None:
     await service.delete_step(step_id)
@@ -259,7 +262,7 @@ async def execute_workflow(
 )
 async def list_executions(
     workflow_id: UUID,
-    _member: ProjectMember = Depends(require_project_role()),
+    _member: ProjectMember = Depends(require_project_role_for_workflow()),
     service: WorkflowService = Depends(get_workflow_service),
 ) -> WorkflowExecutionListResponse:
     executions = await service.list_executions(workflow_id)
@@ -273,7 +276,7 @@ async def list_executions(
 )
 async def get_execution(
     execution_id: UUID,
-    _member: ProjectMember = Depends(require_project_role()),
+    _member: ProjectMember = Depends(require_project_role_for_workflow_execution()),
     service: WorkflowService = Depends(get_workflow_service),
 ) -> WorkflowExecution:
     return await service.get_execution(execution_id)

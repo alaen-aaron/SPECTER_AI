@@ -55,6 +55,9 @@ class User:
     full_name: str | None
     is_active: bool
     created_at: datetime
+    # H1: bumped on logout-all so every previously issued access token for this
+    # user is rejected. Defaults to 0 so pre-H1 callers/tests are unaffected.
+    token_version: int = 0
 
 
 @dataclass(slots=True)

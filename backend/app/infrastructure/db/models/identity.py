@@ -11,7 +11,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import ForeignKey, Index, String, Text
+from sqlalchemy import ForeignKey, Index, Integer, String, Text
 from sqlalchemy.dialects.postgresql import CITEXT, INET
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -30,6 +30,11 @@ class UserModel(Base):
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
     full_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     is_active: Mapped[bool] = mapped_column(default=True, nullable=False)
+    # H1: bumped by logout-all to invalidate every already-issued access token
+    # for this user. Read on every request by `get_current_user`.
+    token_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
     mfa_secret: Mapped[str | None] = mapped_column(Text, nullable=True)  # not implemented in M2
     created_at: Mapped[datetime] = mapped_column(server_default=func.now(), nullable=False)
 

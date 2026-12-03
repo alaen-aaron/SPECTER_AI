@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, status
 
 from app.api.v1.deps import (
     get_ai_reporter_service,
@@ -23,6 +23,7 @@ from app.api.v1.deps import (
     get_risk_engine_service,
     get_scan_service,
     require_project_role,
+    require_risk_score_view_permission,
 )
 from app.api.v1.schemas.ai_engine import (
     ContextMemoryCreate,
@@ -53,7 +54,7 @@ from app.application.planner_service import PlannerService
 from app.application.prompt_library_service import PromptLibraryService
 from app.application.risk_engine_service import RiskEngineService
 from app.application.scan_service import ScanService
-from app.domain.entities import User
+from app.domain.entities import ProjectMember, User
 from app.domain.value_objects import ProjectRole
 
 router = APIRouter(prefix="/ai", tags=["AI Decision Engine"])
@@ -292,12 +293,21 @@ async def explain_finding(
 )
 async def compute_risk_score(
     body: RiskScoreCreate,
+    project_id: UUID,
     current_user: User = Depends(get_current_user),
+    # Project-scoped membership/role gate on the caller-supplied scope.
     _member: object = Depends(require_project_role(*_AI_CAPABLE_PROJECT_ROLES)),
     risk_engine: RiskEngineService = Depends(get_risk_engine_service),
 ) -> RiskScoreResponse:
+    # H2: `project_id` above is the scope the caller CLAIMS, not proof of
+    # ownership. The service verifies it against the finding it actually
+    # loads (`expected_project_id`), so a member of any project can no longer
+    # obtain another project's risk score and AI rationale by naming their own
+    # project and supplying someone else's finding_id.
     score = await risk_engine.compute_risk_score(
-        body.finding_id, exposure_modifier=body.exposure_modifier
+        body.finding_id,
+        exposure_modifier=body.exposure_modifier,
+        expected_project_id=project_id,
     )
     return RiskScoreResponse(
         id=score.id,
@@ -320,6 +330,11 @@ async def compute_risk_score(
 async def get_risk_score(
     score_id: UUID,
     current_user: User = Depends(get_current_user),
+    # H3: a score belongs to the project that owns its finding. Previously
+    # this route had no membership check at all, so any authenticated user
+    # could read any project's score from its UUID. Resolution is resource-first
+    # (score -> finding -> project), never from a caller-supplied project.
+    _member: ProjectMember = Depends(require_risk_score_view_permission()),
     risk_engine: RiskEngineService = Depends(get_risk_engine_service),
 ) -> RiskScoreResponse:
     score = await risk_engine.get_risk_score(score_id)
@@ -392,6 +407,7 @@ async def list_context_memory(
 @router.post(
     "/context-memory",
     response_model=ContextMemoryResponse,
+    status_code=status.HTTP_201_CREATED,
     summary="Add a context memory entry",
 )
 async def add_context_memory(
@@ -429,6 +445,7 @@ async def list_prompt_templates(
 @router.post(
     "/prompts",
     response_model=PromptTemplateResponse,
+    status_code=status.HTTP_201_CREATED,
     summary="Create a prompt template",
 )
 async def create_prompt_template(

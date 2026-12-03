@@ -10,7 +10,12 @@ from __future__ import annotations
 from uuid import UUID, uuid4
 
 from app.domain.entities import RiskScore
-from app.domain.exceptions import RiskScoreAlreadyExistsError, RiskScoreNotFoundError
+from app.domain.exceptions import (
+    FindingNotFoundError,
+    FindingProjectMismatchError,
+    RiskScoreAlreadyExistsError,
+    RiskScoreNotFoundError,
+)
 from app.domain.llm_provider import LLMMessage, LLMProvider
 from app.domain.repositories import FindingRepository, RiskScoreRepository
 from app.domain.value_objects import AIOutputReviewStatus, RiskScoreSource, Severity
@@ -47,6 +52,7 @@ class RiskEngineService:
         self,
         finding_id: UUID,
         exposure_modifier: float = 0.0,
+        expected_project_id: UUID | None = None,
     ) -> RiskScore:
         """
         Compute a deterministic risk score for a finding.
@@ -54,6 +60,19 @@ class RiskEngineService:
         base_score is computed from severity (CVSS-derived approximation).
         exposure_modifier adjusts based on asset exposure context.
         Optionally generates AI rationale when LLM provider is available.
+
+        H2 — `expected_project_id` is the project the caller claimed to be
+        acting in (the API's project scope). When supplied, the finding that
+        was actually LOADED must belong to it; otherwise the request is
+        rejected with `FindingProjectMismatchError`.
+
+        This mirrors the `expected_project_id` guard already used by
+        `PlannerService.execute_approved` for `POST /ai/planner/suggestions/
+        {action_id}/execute`. It is enforced here, on the resource that was
+        read, because the finding id arrives in the request BODY — FastAPI
+        cannot bind a body field to a route dependency without changing the
+        wire format, so the caller-supplied scope is verified against the
+        stored resource instead of being trusted.
         """
         existing = await self._score_repo.get_by_finding(finding_id)
         if existing is not None:
@@ -61,8 +80,13 @@ class RiskEngineService:
 
         finding = await self._finding_repo.get(finding_id)
         if finding is None:
-            from app.domain.exceptions import FindingNotFoundError
             raise FindingNotFoundError(finding_id)
+
+        # Authoritative resource wins: the finding's own project_id, not the
+        # caller's claim. Checked before any scoring work so a mismatched
+        # request neither computes nor persists anything.
+        if expected_project_id is not None and finding.project_id != expected_project_id:
+            raise FindingProjectMismatchError(finding_id, expected_project_id, finding.project_id)
 
         base_score = _SEVERITY_BASE_SCORES.get(finding.severity, 5.0)
         if finding.cvss_score is not None:

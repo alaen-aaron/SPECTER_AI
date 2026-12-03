@@ -201,6 +201,25 @@ class AssetNotFoundError(DomainError):
         super().__init__(f"Asset {asset_id} not found.")
 
 
+class FindingProjectMismatchError(DomainError):
+    """H2 — a finding was addressed through a project that does not own it.
+
+    Raised when a caller names one project (query scope) while the addressed
+    finding belongs to a different one. This is a caller error, not an
+    existence oracle: both facts are already supplied by the caller, and the
+    error is raised BEFORE any membership probe against the owning project so
+    the response cannot be used to learn whether the caller has access there.
+    """
+
+    def __init__(self, finding_id: UUID, requested_project_id: UUID, owning_project_id: UUID):
+        self.finding_id = finding_id
+        self.requested_project_id = requested_project_id
+        self.owning_project_id = owning_project_id
+        super().__init__(
+            f"Finding {finding_id} does not belong to project {requested_project_id}."
+        )
+
+
 class FindingNotFoundError(DomainError):
     def __init__(self, finding_id: UUID) -> None:
         self.finding_id = finding_id
@@ -303,6 +322,19 @@ class WorkflowStepTargetError(DomainError):
         super().__init__(
             f"Workflow step {step_id} (plugin '{plugin}') cannot be executed: " f"{reason}"
         )
+
+
+class WorkflowStepNotFoundError(DomainError):
+    """H1 — a workflow step id that does not resolve to any step.
+
+    Step-scoped routes authorize by loading the step first, so a missing
+    step must be reported as "not found" rather than silently falling
+    through to a membership check against a caller-supplied project.
+    """
+
+    def __init__(self, step_id: UUID) -> None:
+        self.step_id = step_id
+        super().__init__(f"Workflow step {step_id} not found.")
 
 
 class WorkflowExecutionNotFoundError(DomainError):
@@ -535,6 +567,29 @@ class OutboxTransitionError(DomainError):
         self.current_status = current_status
         self.operation = operation
         super().__init__(
-            f"Outbox event {event_id} cannot be '{operation}' from status "
-            f"'{current_status}'"
+            f"Outbox event {event_id} cannot be '{operation}' from status " f"'{current_status}'"
         )
+
+
+class RetryableDeliveryError(DomainError):
+    """A transient outbox delivery failure that should be retried with
+    backoff (M7.5 Phase 4-B3).
+
+    Raised by a delivery transport for failures that are plausibly
+    transient (network timeouts, 5xx responses, connection resets). The
+    relay settles the event as ``pending`` with a future
+    ``next_retry_at`` computed from the deterministic backoff policy, so
+    the event stays claimable after its delay elapses.
+    """
+
+
+class TerminalDeliveryError(DomainError):
+    """A permanent outbox delivery failure that must not be retried
+    (M7.5 Phase 4-B3).
+
+    Raised by a delivery transport for failures that are definitively
+    non-retryable (malformed payload, rejected schema, permanent 4xx
+    rejection). The relay settles the event as ``dead_letter`` with
+    ``retry_at=None`` — the same terminal boundary used when
+    ``max_attempts`` is exhausted.
+    """
