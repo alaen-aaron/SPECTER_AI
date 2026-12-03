@@ -71,12 +71,11 @@ class StepCondition:
         Evaluate this condition against accumulated step outputs.
 
         Returns True if the condition is satisfied.
-        Returns True (fail-open) only if the reference step is completely
-        missing from step_outputs. If the step exists but the field is
-        absent, that's a real condition evaluation (field_value = None).
+        A missing reference step fails closed. If the step exists but the
+        field is absent, that's a real condition evaluation (field_value = None).
         """
         if self.reference_step not in step_outputs:
-            return True  # fail-open: missing step doesn't block
+            return False
 
         ref_output = step_outputs[self.reference_step]
         field_value = ref_output.get(self.field)
@@ -92,14 +91,14 @@ class StepCondition:
                 return field_value is None
             case ConditionOperator.GREATER_THAN:
                 return (
-                    isinstance(field_value, (int, float))
-                    and isinstance(self.value, (int, float))
+                    isinstance(field_value, int | float)
+                    and isinstance(self.value, int | float)
                     and field_value > self.value
                 )
             case ConditionOperator.LESS_THAN:
                 return (
-                    isinstance(field_value, (int, float))
-                    and isinstance(self.value, (int, float))
+                    isinstance(field_value, int | float)
+                    and isinstance(self.value, int | float)
                     and field_value < self.value
                 )
             case ConditionOperator.CONTAINS:
@@ -203,17 +202,11 @@ class WorkflowTemplate:
 
     def get_root_steps(self) -> list[WorkflowTemplateStep]:
         """Return steps with no dependencies (entry points)."""
-        return [
-            s for s in self.get_enabled_steps()
-            if not s.depends_on
-        ]
+        return [s for s in self.get_enabled_steps() if not s.depends_on]
 
     def get_dependents(self, step_id: str) -> list[WorkflowTemplateStep]:
         """Return steps that depend on the given step_id."""
-        return [
-            s for s in self.get_enabled_steps()
-            if step_id in s.depends_on
-        ]
+        return [s for s in self.get_enabled_steps() if step_id in s.depends_on]
 
     def validate_dag(self) -> list[str]:
         """
@@ -239,9 +232,7 @@ class WorkflowTemplate:
         for step in self.steps:
             for dep_id in step.depends_on:
                 if dep_id not in step_ids:
-                    errors.append(
-                        f"Step '{step.id}' depends on unknown step '{dep_id}'"
-                    )
+                    errors.append(f"Step '{step.id}' depends on unknown step '{dep_id}'")
 
         # Cycle detection via DFS
         if not errors:
@@ -259,9 +250,7 @@ class WorkflowTemplate:
                                 if _has_cycle(dep_id):
                                     return True
                             elif dep_id in rec_stack:
-                                errors.append(
-                                    f"Cycle detected involving step '{dep_id}'"
-                                )
+                                errors.append(f"Cycle detected involving step '{dep_id}'")
                                 return True
                 rec_stack.discard(node_id)
                 return False
@@ -285,9 +274,7 @@ class WorkflowTemplate:
 
         step_map = {s.id: s for s in self.get_enabled_steps()}
         in_degree: dict[str, int] = {s.id: 0 for s in self.get_enabled_steps()}
-        dependents_map: dict[str, list[str]] = {
-            s.id: [] for s in self.get_enabled_steps()
-        }
+        dependents_map: dict[str, list[str]] = {s.id: [] for s in self.get_enabled_steps()}
 
         for step in self.get_enabled_steps():
             for dep_id in step.depends_on:

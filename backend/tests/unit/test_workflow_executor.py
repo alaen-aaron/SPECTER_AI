@@ -226,6 +226,19 @@ def test_condition_less_than():
     )
 
 
+def test_unknown_condition_operator_fails_closed():
+    results = {"step-1": {"status": "completed"}}
+    assert not _evaluate_condition(
+        {
+            "step_id": "step-1",
+            "operator": "unrecognized_operator",
+            "field": "status",
+            "value": "completed",
+        },
+        results,
+    )
+
+
 # --- Canonical-path execution -----------------------------------------------
 
 
