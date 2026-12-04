@@ -2,9 +2,8 @@
 Authorization Record + Scope Guard preview endpoints (SRS §16.3).
 
 `POST /projects/{id}/authorization` matches the frozen SRS §6.2 path
-exactly. `POST /projects/{id}/scope-check` is a Milestone 2 addition —
-see its docstring below for why it exists ahead of the real scan-launch
-endpoint that is Phase 2 scope.
+exactly. `POST /projects/{id}/scope-check` is a client preflight endpoint;
+scan creation and execution repeat the same scope validation.
 """
 
 from __future__ import annotations
@@ -75,14 +74,11 @@ async def list_authorization_records(
 @router.post(
     "/scope-check",
     response_model=ScopeCheckResponse,
-    summary="[Milestone 2 preview] Validate targets against Scope Guard",
+    summary="Preflight target authorization against Scope Guard",
     description=(
-        "Runs the exact `ScopeGuardService.validate_targets` logic that every "
-        "future scan-launch code path (Phase 2 plugin dispatch, Phase 4 AI "
-        "Planner-approved actions) will be required to call. This endpoint "
-        "itself is NOT the SRS §6.2 scan-launch route — no scan exists yet — "
-        "it exists so Scope Guard is exercisable and testable end-to-end "
-        "ahead of Phase 2."
+        "Runs `ScopeGuardService.validate_targets` as a client preflight. "
+        "Scan creation repeats scope validation before persisting a scan, and "
+        "execution validates scope again before dispatch."
     ),
 )
 async def scope_check(

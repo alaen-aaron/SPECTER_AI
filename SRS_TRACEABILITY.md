@@ -1,8 +1,8 @@
 # SPECTER_AI SRS Traceability
 
-**Reviewed:** 2026-12-03  
+**Reviewed:** 2026-12-04
 **Specification:** `docs/SPECTER_AI_SRS.md` v1.1  
-**Code baseline:** `8504545` plus the M11 Phase 1 frontend foundation described below
+**Code baseline:** `b9265a6` plus the M11 Phase 2 frontend assessment flow described below
 
 This is a repository-level status audit, not a certification or a claim that every
 acceptance criterion has been independently re-tested. A requirement group is
@@ -13,11 +13,11 @@ marked **partial** whenever at least one requirement in that group is still open
 | SRS requirements | Status | Repository evidence and remaining work |
 |---|---|---|
 | FR-1.1–1.6 Authentication and RBAC | Partial | Local auth, hashed passwords, JWT/refresh sessions, organization/project roles and audit exist (`auth_service.py`, `deps.py`). OIDC/SSO is not implemented. |
-| FR-2.1–2.4 Organizations and projects | Partial | Multi-tenant organization/project lifecycle and authorization gating exist (`project_service.py`, `scope_guard_service.py`). Confirm client metadata/custom-field coverage; full lifecycle and tagging UX need an acceptance pass. |
-| FR-3.1–3.4 Targets and inventory | Partial | Target types, asset correlation, and execution-time Scope Guard exist (`target_service.py`, `asset_service.py`, `engine.py`). Explicit out-of-scope inventory visibility and all lineage cases need verification. |
+| FR-2.1–2.4 Organizations and projects | Partial | Multi-tenant organization/project lifecycle and authorization gating exist (`project_service.py`, `scope_guard_service.py`); frontend now selects projects and provides authorization entry and lifecycle activation controls. Confirm client metadata/custom-field coverage and full lifecycle/tagging UX. |
+| FR-3.1–3.4 Targets and inventory | Partial | Target types, asset correlation, and execution-time Scope Guard exist (`target_service.py`, `asset_service.py`, `engine.py`); frontend now lists/adds targets and shows scope state. Explicit out-of-scope inventory visibility and all lineage cases need verification. |
 | FR-4.1–4.3 Recon | Partial | Recon plugins, workflows, campaign schedules, and deduplication/history services exist. The full passive chain and scheduled asset-diff experience are not demonstrated as one product flow. |
 | FR-5.1–5.5 Plugins | Partial | Plugin interface, allow-list validation, per-invocation containers, and target-only egress policy exist. Manifest-based declarations, per-org/project enablement, and community submission validation remain open. |
-| FR-6.1–6.5 Orchestration | Partial | DAG workflows, conditions, Celery, cron schedules, campaign schedules, scope revalidation, and concurrency protections exist. Event-triggered execution and scan rate limiting are missing; both workflow condition evaluators now fail closed on unknown/missing condition data. |
+| FR-6.1–6.5 Orchestration | Partial | DAG workflows, conditions, Celery, cron schedules, campaign schedules, scope revalidation, and concurrency protections exist; frontend can select a plugin/targets, call Scope Guard, and launch scans. Event-triggered execution and scan rate limiting are missing; both workflow condition evaluators fail closed on unknown/missing condition data. |
 | FR-7.1–7.6 AI decision engine | Partial | Planner, approval-gated execution, analysis, risk scoring, explanations, and report drafting services exist. Verify score formula against CVSS/exposure requirements; AI-draft watermark and approval UX are not demonstrated in the frontend. |
 | FR-8.1–8.3 Attack graph | Partial | Graph projection, path and impact services exist (`graph_projector.py`, `attack_path_service.py`, `impact_analysis_service.py`). Interactive React Flow/BloodHound view and linked evidence/finding interactions remain. |
 | FR-9.1–9.3 Evidence | Partial | Evidence records carry collector/time/hash metadata and `EvidenceStore` writes hash-named content-addressed files. Object-store durability, write-once enforcement under concurrent writes, source-scan chain of custody, and screenshot/session capture need end-to-end verification. |
@@ -84,16 +84,19 @@ the unknown operator and missing reference cases.
 
 ## UI scope
 
-The React frontend now includes session sign-in, authenticated organization and
-project selection, recent scan activity, and a project notification feed with
-mark-as-read. It remains an early navigation and monitoring slice; users cannot
-yet configure authorization, targets, or scans, inspect findings/evidence,
-review AI recommendations, or generate/read reports through the UI.
+The React frontend includes session sign-in, authenticated organization/project
+selection, authorization record entry, target management, project activation,
+scope preflight and scan launch, recent scan status, and project notifications
+with mark-as-read. Findings/evidence review, AI recommendations, report
+generation/review, SRS dashboards, and graph visualization remain unavailable.
+Docker end-to-end validation was not possible in this update because the Docker
+Desktop engine was not running; frontend build, lint, formatting, and diff checks
+passed.
 
 ## Recommended next work
 
-1. Continue the frontend core workflow: project authorization → targets → scan
-   launch/monitoring → findings and evidence → report review.
+1. Complete the frontend core workflow with findings/evidence inspection and
+   report generation/review, then validate the full flow against Docker.
 2. Add SRS dashboards, AI approval/review state, and interactive graph views.
 3. Extend M7.5 reactions with webhooks; email and WebSocket delivery remain later work.
 4. Close enterprise and release gates: API keys/OIDC, retention/export,

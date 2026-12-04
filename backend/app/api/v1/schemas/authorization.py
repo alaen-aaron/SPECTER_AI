@@ -47,11 +47,9 @@ class AuthorizationRecordResponse(BaseModel):
 
 class ScopeCheckRequest(BaseModel):
     """
-    Milestone 2 preview request body — validates a hypothetical set of
-    targets against Scope Guard without launching anything. The real
-    scan-launch endpoint (SRS §6.2 `POST /projects/{id}/scans`) is a
-    Phase 2 deliverable that will call the exact same
-    `ScopeGuardService.validate_targets` used here.
+    Preflight request body — validates a set of targets against Scope Guard
+    without launching anything. The scan-launch endpoint also validates scope
+    before creating a scan, and execution validates again before dispatch.
     """
 
     target_ids: list[UUID] = Field(min_length=1)

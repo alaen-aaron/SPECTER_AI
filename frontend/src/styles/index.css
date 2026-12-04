@@ -325,6 +325,215 @@ button {
   color: #ed8983;
   background: #2c1b1b;
 }
+.status-active,
+.status-in_scope {
+  color: #57d2ad;
+  background: #142922;
+}
+.status-draft,
+.status-authorized {
+  color: #efc575;
+  background: #2a2418;
+}
+.status-revoked,
+.status-expired,
+.status-out_of_scope {
+  color: #ed8983;
+  background: #2c1b1b;
+}
+.project-setup {
+  margin-bottom: 14px;
+}
+.setup-card {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(280px, 1fr);
+  align-items: center;
+  gap: 20px;
+  margin: 0 0 16px;
+  padding: 20px;
+  border: 1px solid #29443c;
+  border-radius: 8px;
+  background: linear-gradient(120deg, #12211d, #10171b 70%);
+}
+.setup-card h2 {
+  margin: 7px 0;
+  font:
+    500 17px "Space Grotesk",
+    sans-serif;
+}
+.setup-card p {
+  margin: 0;
+  color: #829099;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.setup-form {
+  display: grid;
+  gap: 9px;
+}
+.setup-form label {
+  display: grid;
+  gap: 6px;
+  color: #8d9ba1;
+  font-size: 10px;
+}
+.setup-form input {
+  min-width: 0;
+  height: 35px;
+  border: 1px solid #26333a;
+  border-radius: 4px;
+  background: #10171c;
+  color: #dce8e6;
+  padding: 0 10px;
+  font-size: 11px;
+}
+.auth-toggle {
+  border: 0;
+  background: transparent;
+  color: #76cdb5;
+  font-size: 11px;
+}
+.auth-toggle:hover {
+  color: #b2efdd;
+}
+.compact-list {
+  max-height: 150px;
+  overflow-y: auto;
+}
+.compact-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid #1d272c;
+}
+.compact-row > div {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.compact-row strong {
+  overflow: hidden;
+  color: #dce7e4;
+  font-size: 11px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+.compact-row > div span {
+  color: #75848a;
+  font-size: 10px;
+}
+.inline-form,
+.launch-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+.inline-form label,
+.launch-form > .form-two > label {
+  display: grid;
+  gap: 6px;
+  color: #8d9ba1;
+  font-size: 10px;
+}
+.inline-form input,
+.inline-form select,
+.launch-form select,
+.launch-form textarea {
+  min-width: 0;
+  border: 1px solid #26333a;
+  border-radius: 4px;
+  background: #10171c;
+  color: #dce8e6;
+  padding: 9px 10px;
+  font-size: 11px;
+}
+.launch-form textarea {
+  resize: vertical;
+  font:
+    11px "DM Mono",
+    monospace;
+}
+.form-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.form-actions,
+.launch-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.secondary-button {
+  justify-self: start;
+  min-height: 34px;
+  border: 1px solid #2b5149;
+  border-radius: 4px;
+  background: #14231f;
+  color: #83d4be;
+  padding: 0 11px;
+  font-size: 10px;
+}
+.secondary-button:hover {
+  background: #1a322b;
+}
+.compact-button {
+  min-height: 34px;
+  height: 34px;
+  gap: 15px;
+  font-size: 10px;
+}
+.helper-text {
+  color: #77868b;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.warning-text {
+  color: #deb86c;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.launch-panel {
+  margin-bottom: 14px;
+}
+.target-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 7px;
+  border: 1px solid #202c32;
+  border-radius: 5px;
+  padding: 12px;
+}
+.target-picker legend {
+  padding: 0 6px;
+  color: #98a7aa;
+  font-size: 10px;
+}
+.check-row,
+.confirm-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #b9c6c3;
+  font-size: 10px;
+}
+.check-row input,
+.confirm-row input {
+  accent-color: #43bd9a;
+}
+.check-row small {
+  margin-left: auto;
+  color: #65767b;
+  font:
+    9px "DM Mono",
+    monospace;
+}
+.confirm-row {
+  line-height: 1.4;
+}
 .notice-row {
   align-items: flex-start;
 }
@@ -579,6 +788,24 @@ button {
   }
 }
 @media (max-width: 680px) {
+  .setup-card {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    padding: 16px;
+  }
+  .form-two {
+    grid-template-columns: 1fr;
+  }
+  .form-actions,
+  .launch-footer {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .launch-footer .primary-button,
+  .form-actions .primary-button,
+  .form-actions .secondary-button {
+    width: 100%;
+  }
   .topbar {
     padding: 0 17px;
     height: 62px;

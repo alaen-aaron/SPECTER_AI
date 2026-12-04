@@ -1,15 +1,15 @@
 # SPECTER_AI — Project Progress
 
-## Current Status: M11 Phase 1 frontend foundation — SRS v1.1 still has open requirements
+## Current Status: M11 Phase 2 frontend assessment flow — SRS v1.1 still has open requirements
 
-**Last Updated:** 2026-12-03
-**Current verification:** 1,046 backend tests passed, 2 known async cleanup warnings; Docker doctor PASS (2026-12-03)
+**Last Updated:** 2026-12-04
+**Current verification:** Frontend TypeScript/Vite build, ESLint, Prettier, and `git diff --check` pass. Docker integration was unavailable because the Docker Desktop engine was stopped.
 **Architecture:** Clean Architecture (domain → application → infrastructure → API)
 **SRS status:** Incomplete; see [`SRS_TRACEABILITY.md`](SRS_TRACEABILITY.md) for the current requirement audit.
 
 > Historical note: milestone details and validation snapshots below were written at different dates. In particular, the M7.1 executor section and the known-issues list describe the earlier `nsenter` implementation; the current executor uses a temporary NET_ADMIN-only helper sharing the plugin network namespace. Use the latest verification package and Git history for current executor behavior.
 
-> Frontend status: the React app now has sign-in, organization/project navigation, recent scans, and in-app notifications. Authorization setup, target management, scan launch, findings/evidence, reporting, dashboards, and graph interactions are still not implemented in the UI.
+> Frontend status: the React app now has sign-in, organization/project navigation, authorization record and target forms, project activation, scope-checked scan launch, recent scan status, and in-app notifications. Findings/evidence, reporting, SRS dashboards, and graph interactions remain to build.
 
 ---
 
@@ -133,11 +133,10 @@
 - Environment variable management
 - Deployment scripts
 
-### M11: Frontend UI — NOT STARTED
-- React dashboard
-- Real-time scan monitoring
-- Plugin marketplace UI
-- Report viewer/editor
+### M11: Frontend UI — IN PROGRESS
+- Phase 1: authenticated workspace, organization/project selection, scan activity, notifications
+- Phase 2: account onboarding, organization/project creation, authorization and target setup, project activation, scope-preflight scan launch
+- Remaining: findings/evidence workspace, report viewer/editor, dashboards, graph and plugin marketplace UI, live updates
 
 ### M12: Advanced Correlation — PARTIAL
 - Cross-tool correlation (basic) ✅
