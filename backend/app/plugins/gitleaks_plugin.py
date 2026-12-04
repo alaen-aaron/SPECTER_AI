@@ -7,15 +7,23 @@ for leaked secrets. This scans a git repo URL, not a live host.
 
 from __future__ import annotations
 
+import re
+import sys
 from typing import Any
+from urllib.parse import urlsplit
 
 from app.domain.exceptions import InvalidPluginConfigError
-from app.plugins.base import PluginCapability, PluginCategory, PluginMetadata, PluginResult
+from app.plugins.base import (
+    PluginCapability,
+    PluginCategory,
+    PluginMetadata,
+    PluginResult,
+    get_active_runner,
+)
 from app.plugins.subprocess_base import SubprocessPlugin
 
 _ALLOWED_FLAGS: frozenset[str] = frozenset(
     {
-        "--report-format",
         "--no-banner",
         "--verbose",
     }
@@ -38,36 +46,30 @@ class GitleaksPlugin(SubprocessPlugin):
         repo_url = self._validate_required_field(config, "repo_url")
 
         if not isinstance(repo_url, str) or not repo_url.strip():
-            raise InvalidPluginConfigError(
-                self.name(), "'repo_url' must be a non-empty string"
-            )
+            raise InvalidPluginConfigError(self.name(), "'repo_url' must be a non-empty string")
 
         self._validate_flag_list(config, "flags", _ALLOWED_FLAGS)
 
-        branch = config.get("branch")
-        if branch is not None and (not isinstance(branch, str) or not branch.strip()):
+        parsed = urlsplit(repo_url)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
             raise InvalidPluginConfigError(
-                self.name(), "'branch' must be a non-empty string if provided"
+                self.name(), "'repo_url' must be an https URL without embedded credentials"
             )
+        branch = config.get("branch", "main")
+        if not isinstance(branch, str) or not re.fullmatch(r"[A-Za-z0-9._/-]+", branch):
+            raise InvalidPluginConfigError(self.name(), "'branch' contains invalid characters")
 
     def execute(self, config: dict[str, Any], timeout_seconds: int) -> PluginResult:
         repo_url = str(config["repo_url"])
         branch = config.get("branch", "main")
         flags: list[str] = list(config.get("flags", []))
+        if get_active_runner() is not None:
+            command = ["specter-gitleaks-scan", repo_url, str(branch), *flags]
+        else:
+            from pathlib import Path
 
-        command = [
-            "gitleaks",
-            "detect",
-            "--source",
-            repo_url,
-            "--report-format",
-            "json",
-            "--no-banner",
-            *flags,
-        ]
-
-        if branch:
-            command.extend(["--branch", str(branch)])
+            helper = Path(__file__).resolve().parents[2] / "plugin_tools" / "gitleaks_scan.py"
+            command = [sys.executable, str(helper), repo_url, str(branch), *flags]
 
         return self._execute_subprocess(
             command,
@@ -91,7 +93,7 @@ class GitleaksPlugin(SubprocessPlugin):
             author="SPECTER Team",
             category=PluginCategory.VULNERABILITY,
             tags=frozenset({"secrets", "credentials", "git"}),
-            required_binaries=frozenset({"gitleaks"}),
+            required_binaries=frozenset({"gitleaks", "git"}),
             description_long="Find and audit secrets in git repositories.",
             timeout_default_seconds=180,
             timeout_max_seconds=600,

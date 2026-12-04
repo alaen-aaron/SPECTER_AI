@@ -46,14 +46,14 @@ def _make_project(state: ProjectState = ProjectState.ACTIVE) -> Project:
     )
 
 
-def _make_target(project_id, value: str = "10.0.0.5") -> Target:
+def _make_target(project_id, value: str = "10.0.0.5", *, in_scope: bool = True) -> Target:
     now = datetime.now(UTC)
     return Target(
         id=uuid4(),
         project_id=project_id,
         value=value,
         target_type=TargetType.IP,
-        in_scope=True,
+        in_scope=in_scope,
         created_at=now,
         updated_at=now,
     )
@@ -133,7 +133,27 @@ async def test_validate_targets_succeeds_when_allowed_targets_empty(repos):
 
     service = _make_service(repos)
     result = await service.validate_targets(project.id, [target.id])
+
+    # Empty authorization allow-list expands only to currently in-scope project targets.
     assert result.validated_target_ids == (target.id,)
+
+
+@pytest.mark.asyncio
+async def test_validate_targets_rejects_manually_out_of_scope_target_even_with_empty_allow_list(
+    repos,
+):
+    project = _make_project()
+    target = _make_target(project.id, in_scope=False)
+    record = _make_authorization_record(project.id, allowed_targets=[])
+
+    await repos["projects"].add(project)
+    await repos["targets"].add(target)
+    await repos["authorizations"].add(record)
+
+    with pytest.raises(OutOfScopeTargetError) as exc_info:
+        await _make_service(repos).validate_targets(project.id, [target.id])
+
+    assert exc_info.value.target_ids == (target.id,)
 
 
 @pytest.mark.asyncio

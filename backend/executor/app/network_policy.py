@@ -25,6 +25,7 @@ from __future__ import annotations
 import ipaddress
 import socket
 from dataclasses import dataclass, field
+from urllib.parse import urlsplit
 
 _DOCKER_EMBEDDED_DNS = "127.0.0.11"
 
@@ -78,7 +79,13 @@ def expand_target_addresses(targets: list[str]) -> list[str]:
         if _is_ip(target) or _is_cidr(target):
             allowed.append(target)
         else:
-            allowed.extend(_resolve_host(target))
+            host = target
+            if "://" in target:
+                parsed = urlsplit(target)
+                if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
+                    raise NetworkPolicyError("URL target must use http or https and include a host")
+                host = parsed.hostname
+            allowed.extend(_resolve_host(host))
     return allowed
 
 

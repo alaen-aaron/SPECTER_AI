@@ -20,6 +20,7 @@ import {
   useScans,
   useTargets,
   useTransitionProject,
+  type AuthorizationRecord,
   type Project,
   type Target,
 } from "@/features/workspace/api";
@@ -204,6 +205,9 @@ export function WorkspacePage() {
                       <div className="row-main">
                         <strong>{scan.plugin}</strong>
                         <span>{new Date(scan.created_at).toLocaleString()}</span>
+                        {scan.status.toLowerCase() === "failed" && scan.error_message && (
+                          <small className="scan-error">{scan.error_message}</small>
+                        )}
                       </div>
                       <Status value={scan.status} />
                     </div>
@@ -292,12 +296,7 @@ function ProjectOperations({ project, projectId }: { project: Project; projectId
   const [selectedTargets, setSelectedTargets] = useState<string[]>([]);
   const [confirmed, setConfirmed] = useState(false);
   const [message, setMessage] = useState("");
-  const activeAuthorization = authorizations.data?.some(
-    (record) =>
-      record.status === "active" &&
-      record.authorized_from <= new Date().toISOString().slice(0, 10) &&
-      record.authorized_to >= new Date().toISOString().slice(0, 10),
-  );
+  const activeAuthorization = authorizations.data?.some(isCurrentAuthorization);
 
   async function activateProject() {
     setMessage("");
@@ -414,7 +413,7 @@ function ProjectOperations({ project, projectId }: { project: Project; projectId
                     {record.authorized_from} to {record.authorized_to}
                   </span>
                 </div>
-                <Status value={record.status} />
+                <Status value={authorizationDisplayStatus(record)} />
               </div>
             ))}
           </div>
@@ -757,6 +756,21 @@ function SetupCard({
       {children}
     </section>
   );
+}
+
+function isCurrentAuthorization(record: AuthorizationRecord) {
+  const today = new Date().toISOString().slice(0, 10);
+  return (
+    record.status === "active" && record.authorized_from <= today && record.authorized_to >= today
+  );
+}
+
+function authorizationDisplayStatus(record: AuthorizationRecord) {
+  if (record.status !== "active") return record.status;
+  const today = new Date().toISOString().slice(0, 10);
+  if (record.authorized_from > today) return "scheduled";
+  if (record.authorized_to < today) return "expired";
+  return "active";
 }
 
 function Login({ onSignedIn }: { onSignedIn: (email: string) => void }) {

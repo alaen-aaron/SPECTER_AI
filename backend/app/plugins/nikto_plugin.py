@@ -2,8 +2,8 @@
 Nikto plugin — web server scanner.
 
 Runs `nikto -h <target>` with JSON output. Nikto is chatty; the plugin
-uses `-Format json` and `-output /dev/stdout` (where available) for
-structured output. Only non-destructive flags are allow-listed.
+uses `-Format json` and captures standard output for structured results.
+Only non-destructive flags are allow-listed.
 """
 
 from __future__ import annotations
@@ -49,8 +49,6 @@ class NiktoPlugin(SubprocessPlugin):
             target,
             "-Format",
             "json",
-            "-output",
-            "/dev/stdout",
             *flags,
         ]
 

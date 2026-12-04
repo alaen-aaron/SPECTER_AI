@@ -331,7 +331,8 @@ button {
   background: #142922;
 }
 .status-draft,
-.status-authorized {
+.status-authorized,
+.status-scheduled {
   color: #efc575;
   background: #2a2418;
 }
@@ -340,6 +341,13 @@ button {
 .status-out_of_scope {
   color: #ed8983;
   background: #2c1b1b;
+}
+.scan-error {
+  color: #df908a !important;
+  font:
+    10px/1.5 "DM Sans",
+    sans-serif !important;
+  overflow-wrap: anywhere;
 }
 .project-setup {
   margin-bottom: 14px;

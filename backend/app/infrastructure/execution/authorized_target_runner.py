@@ -33,6 +33,7 @@ shrink-or-equal what was registered — never broaden.
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import urlsplit
 
 from app.plugins.base import CommandRunner, PluginResult
 
@@ -54,9 +55,32 @@ class AuthorizedTargetRunner:
     ) -> PluginResult:
         meta = dict(metadata or {})
         meta.setdefault("authorized_policy_targets", list(self._authorized))
+        if meta.get("plugin") == "gitleaks":
+            configured = _https_host(target)
+            authorized_hosts = {
+                host for host in (_https_host(value) for value in self._authorized) if host
+            }
+            if not configured or configured not in authorized_hosts:
+                return PluginResult(
+                    success=False,
+                    stdout="",
+                    stderr=(
+                        "gitleaks repository host must exactly match a registered, "
+                        "scope-validated project target"
+                    ),
+                    exit_code=2,
+                    metadata=meta,
+                )
         return self._inner.run(
             command,
             timeout_seconds=timeout_seconds,
             target=target,
             metadata=meta,
         )
+
+
+def _https_host(value: str) -> str | None:
+    parsed = urlsplit(value if "://" in value else f"https://{value}")
+    if parsed.scheme.lower() != "https" or not parsed.hostname:
+        return None
+    return parsed.hostname.lower().rstrip(".")

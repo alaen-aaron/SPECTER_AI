@@ -6,8 +6,9 @@ Validation performed, in order:
   2. Project is Active
   3. At least one active authorization record exists for the project
   4. Every requested target belongs to the project
-  5. Every requested target is covered by **any** active authorization record
-     (a target is in scope if ANY record's allowed_targets list contains it)
+  5. Every requested target is explicitly marked in scope
+  6. Every requested target is covered by **any** active authorization record
+     (a target is authorized if ANY record's allowed_targets list contains it)
 
 No bypasses: every check raises on failure.
 """
@@ -115,11 +116,12 @@ class ScopeGuardService:
 
         out_of_scope: list[UUID] = []
         for target in targets:
-            covered = self._target_covered_by_any(target, active_records)
+            covered = target.in_scope and self._target_covered_by_any(target, active_records)
             logger.debug(
-                "Target %s (value=%r): covered by any active record = %s",
+                "Target %s (value=%r, in_scope=%s): covered by any active record = %s",
                 target.id,
                 target.value,
+                target.in_scope,
                 covered,
             )
             if not covered:
@@ -147,9 +149,7 @@ class ScopeGuardService:
         )
 
     @staticmethod
-    def _target_covered_by_any(
-        target: Target, records: list[AuthorizationRecord]
-    ) -> bool:
+    def _target_covered_by_any(target: Target, records: list[AuthorizationRecord]) -> bool:
         """Return True if *target* is within scope of *any* active record."""
         for record in records:
             if ScopeGuardService._target_covered_by_record(target, record):

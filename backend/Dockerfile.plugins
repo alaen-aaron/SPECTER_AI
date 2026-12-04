@@ -74,6 +74,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libcurl4-openssl-dev \
         libxml2-dev \
         libxslt1-dev \
+        libxml-writer-perl \
         nmap \
         perl \
         procps \
@@ -94,6 +95,8 @@ COPY --from=go-builder /go/bin/gobuster   /usr/local/bin/gobuster
 COPY --from=go-builder /go/bin/dalfox     /usr/local/bin/dalfox
 COPY --from=go-builder /go/bin/ffuf       /usr/local/bin/ffuf
 COPY --from=go-builder /go/bin/gitleaks   /usr/local/bin/gitleaks
+COPY plugin_tools/gitleaks_scan.py /usr/local/bin/specter-gitleaks-scan
+RUN chmod 755 /usr/local/bin/specter-gitleaks-scan
 COPY --from=go-builder /go/bin/trufflehog /usr/local/bin/trufflehog
 
 # ── WhatWeb (Ruby) ──────────────────────────────────────────────────────────
